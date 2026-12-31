@@ -10,6 +10,7 @@ const { buildDocx, parseDocx } = require('./docx');
 const Exporter = require('./exporter');
 const Templates = require('../shared/templates');
 const ProjectFile = require('./projectfile');
+const Typography = require('../shared/typography');
 const { createHistory } = require('./history');
 
 const MAX_DOCX_BYTES = 60 * 1024 * 1024;
@@ -25,6 +26,8 @@ function defaultConfig() {
     window: { width: 1280, height: 800 },
     backupDir: '',
     spell: ['es-MX', 'en-US'],
+    typing: Object.assign({}, Typography.DEFAULTS),
+    voice: { name: '', rate: 1 },
     author: '',
     defaults: Object.assign({}, DocModel.DEFAULT_DEFAULTS),
   };
@@ -46,6 +49,8 @@ function sanitizeConfig(raw) {
     },
     backupDir: typeof r.backupDir === 'string' && path.isAbsolute(r.backupDir) ? r.backupDir : '',
     spell: Array.isArray(r.spell) ? [...new Set(r.spell.filter((l) => SPELL_LANGS.includes(l)))].slice(0, 4) : d.spell,
+    typing: ((t) => ({ dash: typeof t.dash === 'boolean' ? t.dash : d.typing.dash, dots: typeof t.dots === 'boolean' ? t.dots : d.typing.dots, quotes: ['latin', 'english', 'off'].includes(t.quotes) ? t.quotes : d.typing.quotes }))(r.typing || {}),
+    voice: ((v) => ({ name: typeof v.name === 'string' ? v.name.slice(0, 200) : '', rate: Number.isFinite(v.rate) ? Math.min(2, Math.max(0.5, v.rate)) : 1 }))(r.voice || {}),
     defaults: DocModel.sanitizeDefaults(r.defaults || d.defaults),
     author: typeof r.author === 'string' ? r.author.replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '',
   };
@@ -177,6 +182,11 @@ function createCore(opts) {
     return s;
   }
 
+  const extraFile = (pid, part) => {
+    if (!ProjectFile.EXTRA_PARTS.includes(part)) throw new AppError('BAD_ID', 'Sección no válida.');
+    return path.join(projDir(pid), 'extra', part + '.json');
+  };
+
   const safeFileName = (n, fallback) => (String(n || '').replace(/[\\/:*?"<>|\u0000-\u001F]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100) || fallback);
 
   // ---------- mapas (varios por proyecto: maps/<id>.json) ----------
@@ -280,6 +290,8 @@ function createCore(opts) {
         if (!Array.isArray(u.bible.types) || !Array.isArray(u.bible.profiles)) warnings.push('La biblia del archivo no es válida y se omitió.');
         else S.writeAtomic(path.join(tmp, 'bible.json'), JSON.stringify(u.bible));
       }
+      if (u.extra.size) S.ensureDir(path.join(tmp, 'extra'));
+      for (const [part, data] of u.extra) S.writeAtomic(path.join(tmp, 'extra', part + '.json'), data);
       if (u.maps.size) S.ensureDir(path.join(tmp, 'maps'));
       for (const [mid, data] of u.maps) S.writeAtomic(path.join(tmp, 'maps', mid + '.json'), data);
       S.writeAtomic(path.join(tmp, 'project.json'), JSON.stringify(p, null, 1));
@@ -640,6 +652,15 @@ function createCore(opts) {
       const data = d && d.data;
       if (!data || typeof data !== 'object' || !Array.isArray(data.types) || !Array.isArray(data.profiles)) throw new AppError('BAD_DATA', 'Los datos de la biblia no son válidos.');
       S.writeAtomic(path.join(dir, 'bible.json'), sizeCheckJson(data, 'la biblia'), { backup: true });
+      return {};
+    },
+    // Partes opcionales del proyecto (recortes…): extra/<parte>.json
+    'extra:read': async (d) => ({ data: S.readJson(extraFile(d && d.projectId, d && d.part), null).value }),
+    'extra:write': async (d) => {
+      const file = extraFile(d && d.projectId, d && d.part);
+      if (!d.data || typeof d.data !== 'object' || Array.isArray(d.data)) throw new AppError('BAD_DATA', 'Los datos no son válidos.');
+      S.ensureDir(path.dirname(file));
+      S.writeAtomic(file, sizeCheckJson(d.data, 'esta sección'), { backup: true });
       return {};
     },
     'maps:list': async (d) => {
