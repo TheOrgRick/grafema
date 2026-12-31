@@ -1,0 +1,7 @@
+/* ========== Biblia: entrevista y sagas ========== */
+.iv-q { margin: 0; font-size: 18px; line-height: 26px; font-weight: 600; color: var(--text); min-height: 52px; }
+.iv-item { display: flex; flex-direction: column; gap: 6px; }
+.iv-item .row > .lbl { flex: 1; color: var(--text-body); }
+.bb-saga { display: flex; gap: 8px; align-items: flex-start; margin: 0 12px 8px; padding: 8px 10px; font-size: 12px; line-height: 17px; color: var(--text-body); background: var(--accent-soft); border-radius: var(--r); }
+.bb-saga .ico { flex: none; color: var(--accent-text); }
+.iv-count { white-space: nowrap; }

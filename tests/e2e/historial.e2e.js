@@ -32,7 +32,7 @@ const ok = (n) => console.log('  ✓ ' + n);
     await p.getByRole('button', { name: 'Papelera', exact: true }).click(); await p.locator('.hs-trash').getByRole('button', { name: 'Recuperar' }).click();
     await p.waitForSelector('.proj-card'); await p.keyboard.press('Escape'); ok('eliminar y recuperar un proyecto');
     t.state.openResult = [t.dir + '/respaldos']; require('fs').mkdirSync(t.state.openResult[0]);
-    await p.locator('[data-nav=settings]').click(); await p.getByRole('button', { name: 'Elegir carpeta' }).click();
+    await p.locator('[data-nav=settings]').click(); await p.locator('.st-cat', { hasText: 'Respaldo' }).click(); await p.getByRole('button', { name: 'Elegir carpeta' }).click();
     await p.getByText('Último respaldo').waitFor(); await p.getByText('Último respaldo').scrollIntoViewIfNeeded(); await shot('respaldo');
     assert.strictEqual(require('fs').readdirSync(t.state.openResult[0]).length, 1); ok('activar el respaldo automático');
     assert.deepStrictEqual(t.errors, [], t.errors.join('\n')); ok('sin errores de consola');
