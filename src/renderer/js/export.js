@@ -11,13 +11,7 @@
     if (G.isAndroid) {
       // En Android solo se exporta el proyecto completo como archivo .grafema (sin PDF ni .docx).
       container.className = 'ex';
-      const btn = h('button', { class: 'btn primary', type: 'button', onclick: async () => {
-        try {
-          await G.flushAll();
-          const r = await G.withBusy(btn, () => G.call('project:exportFile', { projectId: pid }));
-          if (r && !r.canceled) G.toast('Proyecto guardado como archivo .grafema.', { kind: 'ok' });
-        } catch (e) { G.toast(e.message, { kind: 'err' }); }
-      } }, G.icon('doc', 16), 'Exportar proyecto (.grafema)');
+      const btn = h('button', { class: 'btn primary', type: 'button', onclick: () => G.saveProjectFile(pid) }, G.icon('save', 16), 'Guardar copia (.grafema)');
       container.append(h('div', { class: 'ex-form scroll' },
         h('div', { class: 'col gap-4' }, h('h1', { class: 't-sub' }, 'Exportar proyecto'),
           h('p', { class: 'muted' }, 'El proyecto completo (manuscrito, biblia y mapas) se guarda como un archivo .grafema que puedes enviar o abrir en Grafema para Windows y en otro teléfono.')),
@@ -116,8 +110,10 @@
 
     const pdfBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => doExport('pdf') }, G.icon('export', 16), 'Exportar a PDF');
     const docxBtn = h('button', { class: 'btn', type: 'button', onclick: () => doExport('docx') }, G.icon('doc', 16), 'Manuscrito en .docx');
+    const copyBtn = h('button', { class: 'btn', type: 'button', onclick: () => G.saveProjectFile(pid) }, G.icon('save', 16), 'Guardar copia (.grafema)');
     const form = h('div', { class: 'ex-form scroll' },
-      h('div', { class: 'col gap-4' }, h('h1', { class: 't-sub' }, 'Exportar manuscrito'), h('p', { class: 'muted' }, 'El PDF incluye el nombre del autor y el título en el propio archivo y, si quieres, en la portada y el encabezado.')),
+      h('section', { class: 'pf-card' }, h('h2', { class: 't-sub' }, 'Proyecto completo'), h('p', { class: 'muted' }, 'Un solo archivo con capítulos, biblia, mapas y ajustes. Úsalo como respaldo o para seguir escribiendo en otra computadora.'), copyBtn),
+      h('div', { class: 'col gap-4' }, h('h1', { class: 't-sub' }, 'Exportar manuscrito'), h('p', { class: 'muted' }, 'Para leer, imprimir o enviar a una editorial. El PDF incluye el nombre del autor y el título en el propio archivo y, si quieres, en la portada y el encabezado.')),
       h('div', { class: 'col gap-12' }, fTitle.el, fSub.el, fAuthor.el), pageInfo,
       h('div', { class: 'col gap-12' }, h('div', { class: 'lbl' }, 'Contenido'),
         sw('cover', 'Portada con título y autor'), sw('chapterTitles', 'Mostrar el título de cada capítulo'), sw('pageBreaks', 'Cada capítulo en página nueva'), sw('pageNumbers', 'Pie de página con numeración'), sw('header', 'Encabezado', 'Por defecto, autor y título arriba de cada página.')),

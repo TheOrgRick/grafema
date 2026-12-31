@@ -1,0 +1,11 @@
+/* Grafema — archivo de proyecto (.grafema): confirmación, comparación, tarjeta en Exportar y zona para soltar. */
+.pf-file { display: flex; align-items: center; gap: 14px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.pf-ico { flex: none; width: 44px; height: 52px; display: grid; place-items: center; border-radius: var(--r-sm); background: var(--accent); color: var(--on-accent); }
+.pf-name { overflow-wrap: anywhere; }
+.pf-warn { color: var(--danger); }
+.pf-cmp { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.pf-side { display: flex; flex-direction: column; gap: 4px; padding: 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); min-width: 0; }
+.bp-xs .pf-cmp { grid-template-columns: 1fr; }
+.pf-card { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 16px; border: 1px solid var(--accent-line); border-radius: var(--r); background: var(--accent-soft); }
+.pf-drop { position: absolute; inset: 0; z-index: 150; padding: 20px; pointer-events: none; background: color-mix(in srgb, var(--bg) 82%, transparent); animation: fade .12s ease-out; }
+.pf-drop-in { height: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; border: 2px dashed var(--accent); border-radius: 12px; color: var(--text); }

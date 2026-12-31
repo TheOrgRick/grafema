@@ -44,10 +44,10 @@ NOVEDADES DE LA VERSION 1.2
 ---------------------------
 * Archivo de proyecto  .grafema : guarda TODO el proyecto en un solo archivo
   (capitulos, biblia con sus imagenes, todos los mapas y los ajustes del
-  proyecto). En Inicio: menu (...) del proyecto > "Exportar proyecto (.grafema)"
-  y boton "Importar proyecto". Al instalar Grafema, un doble clic en un archivo
-  .grafema lo abre. Importar siempre crea un proyecto NUEVO: nunca pisa los que ya
-  tienes. El archivo no guarda rutas del equipo, asi que sirve igual en Android.
+  proyecto). "Guardar copia" esta en Inicio y en Exportar; para abrirlo,
+  boton "Abrir archivo .grafema" en Inicio o arrastrarlo a la ventana. Al instalar Grafema, un doble clic en un archivo
+  .grafema lo abre. Si ya tienes ese proyecto, Grafema pregunta: nunca pisa los que
+  ya tienes. El archivo no guarda rutas del equipo, asi que sirve igual en Android.
 
 NOVEDADES DE LA VERSION 1.1
 ---------------------------

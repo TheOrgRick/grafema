@@ -327,6 +327,24 @@ test('PDF ampliado: la biblia incluye tipos, perfiles, relaciones, imagen y esca
   assert.strictEqual(one.profiles, 1); assert.ok(one.body.includes('Sospechoso') && !one.body.includes('El puerto'));
 });
 
+test('mapa: grupos, tamaños y fotos se guardan y salen en el PDF; un valor de imagen dañino no', async () => {
+  const Geo = require('../src/shared/mapgeom');
+  const a = { id: 'a', kind: 'profile', profileId: 'x', x: 0, y: 0, size: 'l' }, b = { id: 'b', kind: 'note', title: 'B', x: 600, y: 10 };
+  const g = { id: 'g', title: 'Los <hermanos>', color: '#3aa', x: -20, y: -40, w: 300, h: 180 };
+  assert.deepStrictEqual(Geo.members(g, [a, b]).map((n) => n.id), ['a']);
+  assert.strictEqual(Geo.members({ ...g, id: 'g2' }, [a], [g, { ...g, id: 'g2' }]).length, 0, 'marcos encimados: el nodo es de uno solo');
+  const r = Geo.route(a, b, 0); assert.ok(r.d.startsWith('M248 46C') && r.d.endsWith('600 38'), r.d);
+  assert.strictEqual(Geo.cleanGroups([g, { id: 'mal', x: 1 }, null]).length, 1);
+  const bib = (img) => ({ types: [{ id: 't', name: 'P', color: '#123456', fields: [{ id: 'f', kind: 'image' }] }], profiles: [{ id: 'x', typeId: 't', name: 'Ana', values: { f: img } }] });
+  const good = 'data:image/jpeg;base64,AAAA', data = { nodes: [a, b], edges: [], groups: [g] };
+  const svg = mapToSvg(data, bib(good)).svg;
+  assert.ok(svg.includes(good) && svg.includes('Los &lt;hermanos&gt;') && svg.includes('width="248"'));
+  assert.ok(!mapToSvg(data, bib('data:image/svg+xml,"><script>')).svg.includes('<image'));
+  const t = await loggedIn(); const { pid, m1 } = await projectWithContent(t);
+  await t.call('map:write', { projectId: pid, mapId: m1.id, data });
+  assert.deepStrictEqual((await t.call('map:read', { projectId: pid, mapId: m1.id })).data.groups, [g]);
+});
+
 test('PDF ampliado: los mapas se dibujan en SVG con nodos, conexiones y las relaciones de la biblia', async () => {
   const t = await loggedIn();
   const { pid, m1 } = await projectWithContent(t);
