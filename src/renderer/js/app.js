@@ -7,8 +7,10 @@
   const NAV = [
     { id: 'home', label: 'Inicio', icon: 'home' },
     { id: 'editor', label: 'Manuscrito', icon: 'doc', project: true },
+    { id: 'scenes', label: 'Escenas', icon: 'board', project: true },
     { id: 'bible', label: 'Biblia', icon: 'book', project: true },
     { id: 'map', label: 'Mapa de ideas', icon: 'network', project: true },
+    { id: 'goals', label: 'Metas', icon: 'target', project: true },
     { id: 'world', label: 'Tiempo y familia', icon: 'family', project: true },
     { id: 'history', label: 'Historial', icon: 'clock', project: true },
     { id: 'export', label: 'Exportar', icon: 'export', project: true },
