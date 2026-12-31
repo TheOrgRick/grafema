@@ -70,10 +70,11 @@ const core = createCore({
   },
 });
 
-async function printPdf({ html, pdf }) {
+// script: la página se pagina sola con src/shared/paginator.js (el contenido del autor va escapado y sin red).
+async function printPdf({ html, pdf, script }) {
   const file = path.join(os.tmpdir(), `grafema-${Date.now()}-${crypto.randomBytes(4).toString('hex')}.html`);
   fs.writeFileSync(file, html, 'utf8');
-  const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: false, contextIsolation: true } });
+  const w = new BrowserWindow({ show: false, webPreferences: { sandbox: true, javascript: !!script, contextIsolation: true } });
   try {
     await w.loadFile(file);
     return await w.webContents.printToPDF({

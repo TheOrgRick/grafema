@@ -1,3 +1,19 @@
+# Páginas, notas al pie y Word
+
+- **Hojas reales en el editor**: el texto se reparte en hojas separadas con sus márgenes, igual que en el PDF. Evita líneas sueltas y no deja un título solo al final de la hoja. El título del capítulo se escribe en la propia hoja y la barra de estado dice «Página X de Y».
+- **Notas al pie en su hoja**: se escriben directamente al pie de la página donde está la llamada, con negrita, cursiva, subrayado y tachado. `Esc` o el número de la nota vuelven al texto. En el PDF también van al pie, y una nota muy larga continúa en la hoja siguiente.
+- **Encabezado y pie de página**: tres zonas cada uno, con campos de página, total, título, autor y capítulo (Manuscrito › Página, o doble clic sobre ellos). Salen en pantalla, en el PDF y en el .docx.
+- **Párrafo** (menú de interlineado): sangría izquierda y derecha, primera línea o francesa, espacio antes y después. El proyecto puede fijar el espacio entre párrafos y la sangría generales.
+- **Pegar desde Word, Google Docs o LibreOffice** conserva títulos, énfasis, listas, alineación y notas al pie, y adopta la letra del manuscrito. `Ctrl+Mayús+V` pega solo el texto.
+- **Control de cambios**: Enter y unir párrafos también quedan marcados (¶), y Word los reconoce.
+- **.docx**: importa y exporta sangrías, espaciado, notas con formato, encabezado, pie y tabla de contenido. Las notas finales de Word se importan como notas al pie.
+- **Exportar**: la vista previa muestra las páginas reales del PDF y el índice lleva números de página.
+- **Texto continuo**: se activa en el menú de modos, desmarcando «Ver hojas separadas». Los modos enfoque y lectura siempre lo usan.
+- Código: `src/shared/paginator.js` (cálculo, común al editor, la vista previa y el PDF) y `src/renderer/js/editor-pages.js`. Pruebas en `tests/paginas.test.js` y `tests/e2e/paginas.e2e.js`.
+- Límites: el control de cambios no registra cambios de formato; el manuscrito no admite imágenes ni tablas; en pantalla, una nota de más de media hoja se desplaza dentro de su hueco.
+
+---
+
 # Grafema 1.2 — archivo de proyecto `.grafema`
 
 - Nuevo formato **`.grafema`**: un ZIP con `manifest.json`, `project.json`, `bible.json`, `maps/*.json` y `chapters/*.docx`. Contiene el proyecto completo y no guarda rutas del sistema (portable entre Windows y Android).

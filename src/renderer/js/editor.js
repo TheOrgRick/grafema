@@ -6,8 +6,11 @@
   const DM = window.DocModel;
   const SWATCHES = ['#FFD712', '#D4B40F', '#917A0A', '#333333', '#6F6F6F', '#919191', '#B3B3B3', '#FFFFFF', '#C62828', '#E65100', '#2E7D32', '#00796B', '#1565C0', '#6A1B9A', '#AD1457', '#4E342E'];
   const HL_SWATCHES = ['#FFF176', '#FFD712', '#FFCC80', '#A5D6A7', '#80DEEA', '#90CAF9', '#CE93D8', '#F8BBD0'];
+  const CLIP = 'application/x-grafema';
+  const NOTE_CMDS = ['bold', 'italic', 'underline', 'strikeThrough', 'undo', 'redo', 'removeFormat'];
   const LH = [1, 1.15, 1.5, 2, 2.5];
   const FONT_TAG_PT = { 1: 8, 2: 10, 3: 12, 4: 14, 5: 18, 6: 24, 7: 36 };
+  const FIELDS = [['pagina', 'Página'], ['paginas', 'Total de páginas'], ['titulo', 'Título'], ['autor', 'Autor'], ['capitulo', 'Capítulo']];
   const CM = (tw) => Math.round((tw / 566.93) * 100) / 100;
   const TW = (cm) => Math.round(cm * 566.93);
 
@@ -16,6 +19,7 @@
     const pid = P().id;
     let curId = null, ed = null, loading = false, token = 0, lastRange = null, pendingSize = 12, zoom = 100, sideOpen = !G.root.classList.contains('bp-sm');
     let rafTb = 0, countTimer = 0;
+    let pages = null;  // hojas, encabezado, pie y notas (editor-pages.js)
     let plus = null;   // extensiones del editor (editor-plus.js): notas, comentarios, cambios, modos
     const cleanups = [];
     const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(() => t.removeEventListener(ev, fn, o)); };
@@ -61,8 +65,8 @@
     B.justify = tb('alignJ', 'Justificar', () => exec('justifyFull'), { key: 'Ctrl+J', toggle: true });
     B.ul = tb('ul', 'Lista con viñetas', () => exec('insertUnorderedList'), { toggle: true });
     B.ol = tb('ol', 'Lista numerada', () => exec('insertOrderedList'), { toggle: true });
-    B.outdent = tb('outdent', 'Disminuir nivel de lista', () => exec('outdent'), { key: 'Mayús+Tab' });
-    B.indent = tb('indent', 'Aumentar nivel de lista', () => exec('indent'), { key: 'Tab' });
+    B.outdent = tb('outdent', 'Disminuir sangría o nivel de lista', () => indent(-1), { key: 'Mayús+Tab' });
+    B.indent = tb('indent', 'Aumentar sangría o nivel de lista', () => indent(1), { key: 'Tab' });
     B.lh = tb('lineSpace', 'Interlineado', (b) => openLineSpacing(b));
     B.fl = tb('firstLine', 'Sangría de primera línea', () => toggleFirstLine(), { toggle: true });
     B.pb = tb('pagebreak', 'Insertar salto de página', () => insertPageBreak());
@@ -73,7 +77,7 @@
     B.undo = tb('undo', 'Deshacer', () => exec('undo'), { key: 'Ctrl+Z' });
     B.redo = tb('redo', 'Rehacer', () => exec('redo'), { key: 'Ctrl+Y' });
     B.find = tb('search', 'Buscar y reemplazar', () => toggleFind(true), { key: 'Ctrl+F' });
-    B.page = h('button', { class: 'btn sm', type: 'button', title: 'Tamaño de página, márgenes y texto base', onmousedown: (e) => e.preventDefault(), onclick: (e) => openPageSettings(e.currentTarget) }, G.icon('page', 16), 'Página');
+    B.page = h('button', { class: 'btn sm', type: 'button', title: 'Papel, márgenes, encabezado, pie de página y texto base', onmousedown: (e) => e.preventDefault(), onclick: (e) => openPageSettings(e.currentTarget) }, G.icon('page', 16), 'Página');
     B.docx = tb('save', 'Guardar este capítulo como .docx…', () => exportDocx());
     if (G.isAndroid) B.docx.style.display = 'none'; // en Android no hay .docx: solo .grafema
     B.side = tb('sidebar', 'Mostrar u ocultar el panel lateral', () => { sideOpen = !sideOpen; syncSide(); }, { toggle: true });
@@ -90,14 +94,15 @@
       h('div', { class: 'grow' }),
       h('div', { class: 'tg' }, B.view, B.find, B.page, B.docx, B.side));
 
-    const titleInput = h('input', { class: 'ch-title', type: 'text', maxlength: 120, 'aria-label': 'Título del capítulo', spellcheck: 'true' });
-    const paper = h('div', { class: 'paper' });
-    const wrap = h('div', { class: 'paper-wrap' }, titleInput, paper);
+    const titleInput = h('textarea', { class: 'ch-title', rows: 1, maxlength: 120, 'aria-label': 'Título del capítulo', spellcheck: 'true' });
+    const paper = h('div', { class: 'paper' }, titleInput);
+    const wrap = h('div', { class: 'paper-wrap' }, paper);
     const scroller = h('div', { class: 'ed-scroll scroll' }, h('div', { class: 'ed-sheet' }, wrap));
     const findBar = h('div', { class: 'findbar', hidden: true, role: 'search' });
     const stCounts = h('span', { class: 'st-counts' }), stSpell = h('span', { class: 'st-spell dim' });
+    const stPage = h('span', { class: 'st-page' });
     const zoomLbl = h('button', { class: 'btn sm ghost', type: 'button', title: 'Restablecer zoom', onclick: () => setZoom(100, true) }, '100%');
-    const statusbar = h('div', { class: 'ed-status' }, stCounts, h('div', { class: 'grow' }), stSpell, statusSave,
+    const statusbar = h('div', { class: 'ed-status' }, stPage, stCounts, h('div', { class: 'grow' }), stSpell, statusSave,
       h('div', { class: 'row', style: { gap: '2px' } }, h('button', { class: 'ibtn sm', type: 'button', 'aria-label': 'Alejar', onclick: () => setZoom(zoom - 10, true) }, G.icon('minus', 14)), zoomLbl,
         h('button', { class: 'ibtn sm', type: 'button', 'aria-label': 'Acercar', onclick: () => setZoom(zoom + 10, true) }, G.icon('plus', 14))));
     const side = h('aside', { class: 'ed-side', 'aria-label': 'Panel lateral' });
@@ -109,18 +114,24 @@
       focusEd: () => focusEd(), inEd: (n) => inEd(n), afterEdit: () => afterEdit(), changed: () => changed(), setOn: (b, v) => setOn(b, v),
       openChapter: (id) => openChapter(id), renderSide: () => renderSide(),
       getSideOpen: () => sideOpen, setSideOpen: (v) => { sideOpen = !!v; syncSide(); },
-      getZoom: () => zoom, fitZoom: () => fitZoom(),
+      getZoom: () => zoom, fitZoom: () => fitZoom(), pages: () => pages, paged: () => paged(),
     });
+    const paged = () => !plus.mode() && (G.state.config.pageView == null ? !G.isAndroid : G.state.config.pageView);
+    pages = G.editorPages({
+      container, paper, scroller, title: titleInput, getEd: () => ed, notes: () => plus.notes(), paged,
+      onNote: () => changed(true), onNoteExit: (id) => plus.backToRef(id),
+      onLayout: () => { plus.scheduleLayout(); showPage(); },
+      openHf: (anchor) => openPageSettings(anchor),
+      values: () => ({ titulo: P().export && P().export.title || P().name, autor: P().export && P().export.author || P().author || G.state.config.author, capitulo: titleInput.value }),
+    });
+    cleanups.push(() => pages.destroy());
+    function showPage() { const n = pages.count(); stPage.hidden = !n; if (n) stPage.textContent = `Página ${pages.current()} de ${n}`; }
 
     // ------------------------------------------------------------------ página
     function applyPage() {
-      const pg = DM.sanitizePage(P().page), d = DM.sanitizeDefaults(P().defaults), ps = DM.PAGE_SIZES[pg.size];
-      const inch = (tw) => tw / 1440 + 'in';
-      const s = container.style;
-      s.setProperty('--page-w', inch(ps.w)); s.setProperty('--page-h', inch(ps.h));
-      s.setProperty('--m-t', inch(pg.margins.top)); s.setProperty('--m-r', inch(pg.margins.right)); s.setProperty('--m-b', inch(pg.margins.bottom)); s.setProperty('--m-l', inch(pg.margins.left));
-      s.setProperty('--content-h', (ps.h - pg.margins.top - pg.margins.bottom) / 1440 + 'in');
-      s.setProperty('--ed-font', "'" + DM.safeFont(d.font) + "'"); s.setProperty('--ed-size', d.size + 'pt'); s.setProperty('--ed-lh', String(d.lh));
+      const d = DM.sanitizeDefaults(P().defaults), s = container.style;
+      s.setProperty('--ed-font', "'" + DM.safeFont(d.font) + "'"); s.setProperty('--ed-size', d.size + 'pt'); s.setProperty('--ed-lh', String(d.lh)); s.setProperty('--ed-sa', d.sa + 'pt'); s.setProperty('--ed-fi', d.fi / 20 + 'pt');
+      pages.setPage(P().page);
       pendingSize = d.size;
       scheduleCounts();
     }
@@ -129,7 +140,7 @@
       if (manual) autoZoom = false;
       zoom = G.clamp(Math.round(z / 10) * 10, 50, 200);
       wrap.style.zoom = plus && plus.mode() === 'read' ? '' : zoom / 100;
-      if (plus) plus.scheduleLayout();   // las tarjetas del margen se realinean con el nuevo zoom
+      if (pages) pages.schedule();   // recoloca hojas, notas y tarjetas del margen con el nuevo zoom
       zoomLbl.textContent = zoom + '%';
     }
 
@@ -138,7 +149,7 @@
     function onSel() {
       if (!ed || (document.activeElement !== ed && !ed.contains(document.activeElement))) return;
       const s = getSelection();
-      if (s.rangeCount && inEd(s.anchorNode)) { lastRange = s.getRangeAt(0).cloneRange(); scheduleToolbar(); scheduleCounts(); plus.onSelection(); }
+      if (s.rangeCount && inEd(s.anchorNode)) { lastRange = s.getRangeAt(0).cloneRange(); scheduleToolbar(); scheduleCounts(); showPage(); plus.onSelection(); }
     }
     function focusEd() {
       if (!ed) return false;
@@ -180,10 +191,13 @@
         try { if (an.isConnected && fn.isConnected) s.setBaseAndExtent(an, Math.min(saved.ao, an.nodeType === 3 ? an.length : an.childNodes.length), fn, Math.min(saved.fo, fn.nodeType === 3 ? fn.length : fn.childNodes.length)); } catch (_) { /* noop */ }
       }
     }
-    function changed() { if (loading) return; saver.touch(); scheduleCounts(); if (typeof rescanSoon === 'function') rescanSoon(); if (plus) plus.refresh(); }
+    function changed(note) { if (loading) return; saver.touch(); if (note === true) return; pages.schedule(true); scheduleCounts(); if (typeof rescanSoon === 'function') rescanSoon(); if (plus) plus.refresh(); }
     function captureRange() { const s = getSelection(); if (s.rangeCount && inEd(s.anchorNode)) lastRange = s.getRangeAt(0).cloneRange(); }
     function afterEdit() { normalize(); captureRange(); changed(); scheduleToolbar(); }
     function exec(cmd, val, css) {
+      // Con el cursor en una nota al pie, el formato de letra se aplica a la nota.
+      const act = document.activeElement;
+      if (act && act.classList.contains('pn-t')) { if (NOTE_CMDS.includes(cmd)) { document.execCommand('styleWithCSS', false, false); document.execCommand(cmd, false, null); } else G.toast('En las notas al pie se puede usar negrita, cursiva, subrayado y tachado.', { kind: 'info' }); return false; }
       if (!focusEd()) return false;
       document.execCommand('styleWithCSS', false, !!css);
       const ok = document.execCommand(cmd, false, val == null ? null : val);
@@ -206,7 +220,7 @@
       }
       return out;
     }
-    function stripBlockStyles() { blocksInSelection().forEach((b) => { b.style.lineHeight = ''; b.style.textIndent = ''; b.style.textAlign = ''; if (!b.getAttribute('style')) b.removeAttribute('style'); }); changed(); scheduleToolbar(); }
+    function stripBlockStyles() { blocksInSelection().forEach((b) => { for (const k of ['lineHeight', 'textIndent', 'textAlign', 'marginLeft', 'marginRight', 'marginTop', 'marginBottom']) b.style[k] = ''; if (!b.getAttribute('style')) b.removeAttribute('style'); }); changed(); scheduleToolbar(); }
 
     let sizing = false, sizeDirty = false;
     function applySize(pt) {
@@ -240,9 +254,49 @@
     function toggleFirstLine() {
       const bl = blocksInSelection().filter((b) => b.tagName !== 'LI');
       if (!bl.length) return;
-      const allOn = bl.every((b) => b.style.textIndent);
-      bl.forEach((b) => { b.style.textIndent = allOn ? '' : '36pt'; if (!b.getAttribute('style')) b.removeAttribute('style'); });
+      const def = DM.sanitizeDefaults(P().defaults).fi;
+      const allOn = bl.every((b) => parseFloat(getComputedStyle(b).textIndent) > 0);
+      bl.forEach((b) => { b.style.textIndent = allOn ? (def ? '0pt' : '') : def ? '' : '36pt'; if (!b.getAttribute('style')) b.removeAttribute('style'); });
       changed(); scheduleToolbar();
+    }
+    // En listas cambia el nivel; en párrafos mueve la sangría izquierda 1,27 cm, como Word.
+    function indent(d) {
+      if (!focusEd()) return;
+      if (inList()) { exec(d > 0 ? 'indent' : 'outdent'); return; }
+      blocksInSelection().forEach((b) => { const v = Math.max(0, (parseFloat(b.style.marginLeft) || 0) + 36 * d); b.style.marginLeft = v ? v + 'pt' : ''; if (!b.getAttribute('style')) b.removeAttribute('style'); });
+      changed(); scheduleToolbar();
+    }
+    const inList = () => document.queryCommandState('insertUnorderedList') || document.queryCommandState('insertOrderedList');
+    function openParagraph() {
+      focusEd();
+      const bl = blocksInSelection();
+      if (!bl.length) return;
+      const d = DM.sanitizeDefaults(P().defaults), st = bl[0].style, li = bl.every((b) => b.tagName === 'LI');
+      const pt = (v, def) => (v === '' ? def : parseFloat(v) || 0), cm = (v) => String(Math.round((v / 28.3465) * 100) / 100);
+      const num = (label, v, o) => h('input', Object.assign({ class: 'input', type: 'number', value: v, min: '0', step: '0.1', 'aria-label': label }, o));
+      const fi0 = pt(st.textIndent, bl[0].tagName === 'P' ? d.fi / 20 : 0);
+      const left = num('Sangría izquierda (cm)', cm(pt(st.marginLeft, 0)), { max: '15', disabled: li }), right = num('Sangría derecha (cm)', cm(pt(st.marginRight, 0)), { max: '15', disabled: li });
+      const kind = h('select', { class: 'select', 'aria-label': 'Primera línea' }, [['none', 'Sin sangría especial'], ['first', 'Primera línea'], ['hang', 'Francesa']].map(([v, l]) => h('option', { value: v, selected: v === (fi0 > 0 ? 'first' : fi0 < 0 ? 'hang' : 'none') }, l)));
+      const by = num('Medida (cm)', cm(Math.abs(fi0) || 36), { max: '10' });
+      const before = num('Espacio antes (pt)', String(pt(st.marginTop, 0)), { max: '100', step: '1' }), after = num('Espacio después (pt)', String(pt(st.marginBottom, d.sa)), { max: '100', step: '1' });
+      const lh = num('Interlineado', String(st.lineHeight || d.lh), { min: '0.8', max: '5', step: '0.05' });
+      const f = (c) => G.field(c.getAttribute('aria-label'), c).el;
+      G.modal({
+        title: 'Párrafo', width: 460,
+        body: h('div', { class: 'grid2' }, f(left), f(right), f(kind), f(by), f(before), f(after), f(lh)),
+        actions: [{ label: 'Cancelar' }, { label: 'Aplicar', primary: true, onClick: () => {
+          const v = (el, a, z) => G.clamp(parseFloat(String(el.value).replace(',', '.')) || 0, a, z), toPt = (c) => Math.round(c * 28.3465 * 100) / 100;
+          const ind = kind.value === 'none' ? 0 : toPt(v(by, 0, 10)) * (kind.value === 'hang' ? -1 : 1);
+          for (const b of bl) {
+            const plain = b.tagName === 'P', set = (k, val, def) => { b.style[k] = val === def ? '' : val + 'pt'; };
+            if (b.tagName !== 'LI') { set('marginLeft', Math.max(toPt(v(left, 0, 15)), ind < 0 ? -ind : 0), 0); set('marginRight', toPt(v(right, 0, 15)), 0); }
+            set('textIndent', ind, plain ? d.fi / 20 : 0); set('marginTop', v(before, 0, 100), plain ? 0 : null); set('marginBottom', v(after, 0, 100), plain ? d.sa : null);
+            const l = v(lh, 0.8, 5); b.style.lineHeight = l === d.lh ? '' : String(l);
+            if (!b.getAttribute('style')) b.removeAttribute('style');
+          }
+          changed(); scheduleToolbar();
+        } }],
+      }).then(() => focusEd());
     }
     function insertPageBreak() {
       if (!focusEd()) return;
@@ -298,7 +352,7 @@
       afterEdit();
     }
     function openLineSpacing(btn) {
-      G.menu(btn, [{ label: 'Predeterminado del documento', onClick: () => setLineSpacing(null) }, { separator: true }].concat(LH.map((v) => ({ label: String(v).replace('.', ',') + (v === 1 ? ' (sencillo)' : v === 2 ? ' (doble)' : ''), onClick: () => setLineSpacing(v) }))));
+      G.menu(btn, [{ label: 'Predeterminado del documento', onClick: () => setLineSpacing(null) }, { separator: true }].concat(LH.map((v) => ({ label: String(v).replace('.', ',') + (v === 1 ? ' (sencillo)' : v === 2 ? ' (doble)' : ''), onClick: () => setLineSpacing(v) }))).concat([{ separator: true }, { label: 'Párrafo: sangrías y espaciado…', icon: 'firstLine', onClick: openParagraph }]));
     }
     function openPageSettings(btn) {
       G.togglePopover(btn, (close) => {
@@ -311,24 +365,42 @@
         const fsize = h('input', { class: 'input sm', type: 'number', step: '0.5', min: '6', max: '72', value: String(d.size), 'aria-label': 'Tamaño base' });
         const lh = h('select', { class: 'select sm' }, LH.map((v) => h('option', { value: String(v), selected: v === d.lh }, String(v).replace('.', ','))));
         if (!LH.includes(d.lh)) lh.appendChild(h('option', { value: String(d.lh), selected: true }, String(d.lh)));
+        const sa = h('input', { class: 'input sm', type: 'number', step: '1', min: '0', max: '72', value: String(d.sa), 'aria-label': 'Espacio entre párrafos' });
+        const fi = h('input', { class: 'input sm', type: 'number', step: '0.1', min: '0', max: '5', value: String(CM(d.fi)), 'aria-label': 'Sangría de primera línea general' });
+        // Encabezado y pie: tres zonas cada uno; los campos se insertan en la última zona usada.
+        const hf = DM.pageHf(pg);
+        let zone = null;
+        const bar = (kind, label) => {
+          const sw = G.switch({ checked: hf[kind].on, label, onChange: (v) => { hf[kind].on = v; row.hidden = !v; } });
+          const row = h('div', { class: 'hf-row', hidden: !hf[kind].on }, [['l', 'izquierda'], ['c', 'centro'], ['r', 'derecha']].map(([k, n]) => {
+            const i = h('input', { class: 'input sm', type: 'text', maxlength: 120, value: hf[kind][k], placeholder: n, 'aria-label': `${label}, ${n}` });
+            i.addEventListener('input', () => { hf[kind][k] = i.value; }); i.addEventListener('focus', () => { zone = i; });
+            return i;
+          }));
+          return [sw.el, row];
+        };
+        const fields = h('div', { class: 'hf-fields' }, h('span', { class: 'hint' }, 'Insertar:'), FIELDS.map(([k, n]) => h('button', { class: 'chip', type: 'button', onmousedown: (e) => e.preventDefault(), onclick: () => { if (!zone) { err.textContent = 'Primero haz clic en una zona del encabezado o del pie.'; return; } err.textContent = ''; zone.setRangeText('{' + k + '}', zone.selectionStart, zone.selectionEnd, 'end'); zone.dispatchEvent(new Event('input')); zone.focus(); } }, n)));
+        const firstSw = G.switch({ checked: hf.first, label: 'Sin encabezado al empezar capítulo', onChange: (v) => { hf.first = v; } });
         const paperSel = G.seg([{ value: 'auto', label: 'Auto' }, { value: 'light', label: 'Claro' }, { value: 'dark', label: 'Oscuro' }], G.state.config.paper || 'auto', (v) => { G.setConfig({ paper: v }); }, 'Color del papel');
         preset.addEventListener('change', () => { const p = DM.MARGIN_PRESETS.find((x) => x.id === preset.value); if (p) for (const k of Object.keys(m)) m[k].value = String(CM(p.m[k])); });
         const lbl = (t, el) => h('div', { class: 'field' }, h('label', {}, t), el);
         const err = h('div', { class: 'err', role: 'alert' });
-        return h('div', { class: 'col gap-12', style: { width: '320px' } },
-          h('div', { class: 'strong' }, 'Formato de página'),
-          lbl('Tamaño de papel', size), lbl('Márgenes predefinidos', preset),
-          h('div', { class: 'grid2' }, lbl('Superior (cm)', m.top), lbl('Inferior (cm)', m.bottom), lbl('Izquierdo (cm)', m.left), lbl('Derecho (cm)', m.right)),
-          h('div', { class: 'strong', style: { marginTop: '4px' } }, 'Texto base del proyecto'),
-          lbl('Fuente', font), h('div', { class: 'grid2' }, lbl('Tamaño (pt)', fsize), lbl('Interlineado', lh)),
-          lbl('Color del papel en pantalla', paperSel), err,
+        return h('div', { class: 'col gap-12 page-pop' }, h('div', { class: 'page-cols' },
+          h('div', { class: 'col gap-12' }, h('div', { class: 'strong' }, 'Formato de página'),
+            lbl('Tamaño de papel', size), lbl('Márgenes predefinidos', preset),
+            h('div', { class: 'grid2' }, lbl('Superior (cm)', m.top), lbl('Inferior (cm)', m.bottom), lbl('Izquierdo (cm)', m.left), lbl('Derecho (cm)', m.right)),
+            lbl('Color del papel en pantalla', paperSel)),
+          h('div', { class: 'col gap-12' }, h('div', { class: 'strong' }, 'Texto base del proyecto'),
+            lbl('Fuente', font), h('div', { class: 'grid2' }, lbl('Tamaño (pt)', fsize), lbl('Interlineado', lh), lbl('Entre párrafos (pt)', sa), lbl('Primera línea (cm)', fi)),
+            h('div', { class: 'strong', style: { marginTop: '4px' } }, 'Encabezado y pie de página'),
+            bar('header', 'Encabezado'), bar('footer', 'Pie de página'), fields, firstSw.el)), err,
           h('div', { class: 'row', style: { justifyContent: 'flex-end' } }, h('button', { class: 'btn sm', type: 'button', onclick: close }, 'Cancelar'),
             h('button', { class: 'btn sm primary', type: 'button', onclick: async () => {
               const margins = {}; for (const k of Object.keys(m)) { const v = parseFloat(m[k].value); if (!(v >= 0 && v <= 7.5)) { err.textContent = 'Los márgenes deben estar entre 0 y 7,5 cm.'; return; } margins[k] = TW(v); }
               const sz = parseFloat(fsize.value); if (!(sz >= 6 && sz <= 72)) { err.textContent = 'El tamaño base debe estar entre 6 y 72 pt.'; return; }
-              const next = DM.sanitizePage({ size: size.value, margins });
+              const next = DM.sanitizePage({ size: size.value, margins, header: hf.header, footer: hf.footer, first: hf.first });
               if (next.margins.left !== margins.left || next.margins.top !== margins.top) { err.textContent = 'Esos márgenes dejan muy poco espacio para escribir en este papel.'; return; }
-              try { await G.updateProject({ page: next, defaults: { font: font.value, size: sz, lh: parseFloat(lh.value) } }); applyPage(); close(); G.toast('Formato de página actualizado.', { kind: 'ok' }); } catch (e) { err.textContent = e.message; }
+              try { await G.updateProject({ page: next, defaults: { font: font.value, size: sz, lh: parseFloat(lh.value), sa: parseFloat(sa.value) || 0, fi: TW(parseFloat(fi.value) || 0) } }); applyPage(); close(); G.toast('Formato de página actualizado.', { kind: 'ok' }); } catch (e) { err.textContent = e.message; }
             } }, 'Aplicar')));
       }, { align: 'right', restoreFocus: false });
     }
@@ -354,7 +426,7 @@
       if (blk && blk !== ed) {
         const al = getComputedStyle(blk).textAlign;
         setOn(B.left, al === 'left' || al === 'start'); setOn(B.center, al === 'center'); setOn(B.right, al === 'right' || al === 'end'); setOn(B.justify, al === 'justify');
-        setOn(B.fl, !!blk.style.textIndent);
+        setOn(B.fl, parseFloat(getComputedStyle(blk).textIndent) > 0);
         const t = blk.tagName === 'LI' ? 'p' : blk.tagName.toLowerCase();
         blockSel.value = ['h1', 'h2', 'h3'].includes(t) ? t : 'p';
       }
@@ -370,11 +442,8 @@
       const s = getSelection();
       let sel = '';
       if (s.rangeCount && !s.isCollapsed && inEd(s.anchorNode)) { const sw = DM.countWordsInText(s.toString()); if (sw) sel = G.fmt(sw) + ' de '; }
-      const contentPx = (container.style.getPropertyValue('--content-h') || '9in');
-      const pxPerPage = parseFloat(contentPx) * 96;
-      const pages = Math.max(1, Math.ceil((ed.scrollHeight - 2) / pxPerPage));
       const mins = Math.max(1, Math.round(words / 230));
-      stCounts.textContent = `${sel}${G.fmt(words)} palabras · ${G.fmt(text.replace(/\n/g, '').length)} caracteres · ~${pages} pág. · ${words ? mins + ' min de lectura' : 'sin texto'}`;
+      stCounts.textContent = `${sel}${G.fmt(words)} palabras · ${G.fmt(text.replace(/\n/g, '').length)} caracteres · ${words ? mins + ' min de lectura' : 'sin texto'}`;
       const total = P().chapters.reduce((n, c) => n + (c.id === curId ? words : c.words || 0), 0);
       const t = G.$('.side-total', side); if (t) t.textContent = `${P().chapters.length} capítulos · ${G.fmt(total)} palabras`;
     }
@@ -608,11 +677,12 @@
       } catch (e) { G.toast(e.message, { kind: 'err' }); }
     }
     on(titleInput, 'keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); titleInput.blur(); focusEd(); } else if (e.key === 'Escape') { titleInput.value = (P().chapters.find((c) => c.id === curId) || {}).title || ''; titleInput.blur(); } });
+    on(titleInput, 'input', () => pages.schedule());
     on(titleInput, 'blur', async () => {
       const ch = P().chapters.find((c) => c.id === curId);
       if (!ch) return;
-      const t = titleInput.value.trim();
-      if (!t) { titleInput.value = ch.title; return; }
+      const t = titleInput.value.replace(/\s+/g, ' ').trim();
+      if (!t) { titleInput.value = ch.title; pages.schedule(); return; }
       if (t === ch.title) return;
       try { G.state.project = (await G.call('chapter:rename', { projectId: pid, chapterId: curId, title: t })).project; renderSide(); } catch (e) { titleInput.value = ch.title; G.toast(e.message, { kind: 'err' }); }
     });
@@ -629,14 +699,17 @@
         const r = await G.call('chapter:read', { projectId: pid, chapterId: id });
         if (my !== token) return;
         curId = id;
+        pages.reset();
         const el = h('div', { class: 'ed-content', contenteditable: 'true', spellcheck: 'true', lang: 'es', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Texto del capítulo' });
         el.innerHTML = DM.modelToHtml(r.model) || '<p><br></p>';
         if (G.anim()) el.classList.add('paper-in');
-        if (ed) ed.replaceWith(el); else paper.appendChild(el);
+        if (ed) ed.replaceWith(el); else titleInput.after(el);
         ed = el;
         bindEditor(el);
         plus.load(r.model);
         titleInput.value = r.title;
+        scroller.scrollTop = 0;
+        pages.schedule();
         P().lastChapter = id;
         G.call('project:update', { id: pid, patch: { lastChapter: id } }).catch(() => {});
         if (r.warnings && r.warnings.length) G.toast(r.warnings.join(' '), { kind: 'info', ms: 8000 });
@@ -661,18 +734,42 @@
       }
       afterEdit();
     }
+    // Pega con formato (negrita, cursiva, títulos, listas, alineación, notas de Word) pasando siempre por el modelo,
+    // que descarta todo lo que Grafema no maneja. Ctrl+Mayús+V o el control de cambios pegan solo el texto.
+    let plainPaste = false;
+    function pasteFrom(data) {
+      const html = data.getData('text/html'), text = data.getData('text/plain');
+      const plain = plainPaste; plainPaste = false;
+      if (plain || plus.tracking()) { if (text) insertPlain(text); return; }
+      let m = null;
+      try { m = JSON.parse(data.getData(CLIP)); } catch (_) { /* no viene de Grafema */ }
+      m = m ? DM.sanitizeModel(m) : html ? DM.htmlToModel(html, P().defaults) : null;
+      if (m && DM.plainText(m).trim()) plus.pasteModel(m); else if (text) insertPlain(text);
+    }
+    // Copia con el formato del manuscrito y sus notas al pie; el navegador añadiría los colores del papel de la pantalla.
+    function copyTo(e) {
+      const m = plus.selectionModel();
+      if (!m) return;
+      if (e.type === 'cut' && plus.tracking()) return;
+      e.preventDefault();
+      e.clipboardData.setData('text/plain', getSelection().toString().replace(/\u200B/g, ''));
+      e.clipboardData.setData('text/html', DM.modelToHtml(m, { print: true }));
+      e.clipboardData.setData(CLIP, JSON.stringify(m));
+      if (e.type === 'cut') { document.execCommand('delete'); afterEdit(); }
+    }
     function bindEditor(el) {
       document.execCommand('defaultParagraphSeparator', false, 'p');
       plus.attach(el);
       el.addEventListener('input', () => { normalize(); captureRange(); changed(); scheduleToolbar(); });
-      el.addEventListener('paste', (e) => { e.preventDefault(); const t = (e.clipboardData || window.clipboardData).getData('text/plain'); if (t) insertPlain(t); });
+      el.addEventListener('paste', (e) => { e.preventDefault(); pasteFrom(e.clipboardData); });
+      el.addEventListener('copy', copyTo); el.addEventListener('cut', copyTo);
       el.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) e.preventDefault(); });
       el.addEventListener('keydown', (e) => {
         const k = e.key.toLowerCase();
+        plainPaste = (e.ctrlKey || e.metaKey) && e.shiftKey && k === 'v';
         if (e.key === 'Tab') {
           e.preventDefault();
-          const inList = document.queryCommandState('insertUnorderedList') || document.queryCommandState('insertOrderedList');
-          if (inList) exec(e.shiftKey ? 'outdent' : 'indent'); else if (!e.shiftKey) { document.execCommand('insertText', false, '\t'); afterEdit(); }
+          if (inList()) exec(e.shiftKey ? 'outdent' : 'indent'); else if (!e.shiftKey) { document.execCommand('insertText', false, '\t'); afterEdit(); }
         } else if (e.ctrlKey && !e.shiftKey && !e.altKey && ['l', 'e', 'r', 'j'].includes(k)) {
           e.preventDefault(); exec({ l: 'justifyLeft', e: 'justifyCenter', r: 'justifyRight', j: 'justifyFull' }[k]);
         }
@@ -689,23 +786,28 @@
       else if (e.key === 'Escape' && !findBar.hidden && findBar.contains(document.activeElement)) { toggleFind(false); }
     });
     on(scroller, 'wheel', (e) => { if (e.ctrlKey) { e.preventDefault(); setZoom(zoom + (e.deltaY < 0 ? 10 : -10), true); } }, { passive: false });
-    on(scroller, 'mousedown', (e) => { if (ed && (e.target === scroller || e.target.classList.contains('ed-sheet') || e.target === wrap)) { e.preventDefault(); focusEd(); } });
+    on(scroller, 'mousedown', (e) => { if (ed && (e.target === scroller || e.target.classList.contains('ed-sheet') || e.target === wrap || e.target === paper)) { e.preventDefault(); focusEd(); } });
 
     // ------------------------------------------------------------------ inicio
     function fitZoom() {
-      if (!autoZoom || !scroller.clientWidth || plus.mode() === 'read') return;
+      if (!scroller.clientWidth) return;
+      container.style.setProperty('--avail', scroller.clientWidth + 'px');
+      if (!autoZoom || plus.mode() === 'read') return;
+      if (!paged()) { setZoom(100); return; }
       const ps = DM.PAGE_SIZES[DM.sanitizePage(P().page).size];
       const avail = scroller.clientWidth - 56 - plus.marginWidth();
       const need = (ps.w / 1440) * 96;
       setZoom(avail < need ? Math.max(50, Math.floor((avail / need) * 10) * 10) : 100);
     }
     on(window, 'resize', G.debounce(fitZoom, 120));
+    on(scroller, 'scroll', showPage);
+    on(document, 'g:config', () => { fitZoom(); pages.now(); });
     applyPage(); syncSide(); renderSide();
     const first = P().chapters.some((c) => c.id === P().lastChapter) ? P().lastChapter : P().chapters[0].id;
     await openChapter(first, true);
     return {
       destroy() { saver.destroy(); plus.destroy(); cleanups.forEach((f) => f()); clearTimeout(countTimer); cancelAnimationFrame(rafTb); },
-      afterMount() { fitZoom(); if (ed) ed.focus({ preventScroll: true }); },
+      afterMount() { fitZoom(); pages.now(); if (ed) ed.focus({ preventScroll: true }); },
     };
   };
 })();
