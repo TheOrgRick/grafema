@@ -106,9 +106,11 @@
     function drawCover(image) { G.clear(coverBox).append(image ? h('img', { src: image, alt: 'Portada elegida' }) : '', h('button', { class: 'btn sm', type: 'button', onclick: () => coverIn.click() }, image ? 'Cambiar imagen' : 'Elegir imagen'), image ? h('button', { class: 'btn sm ghost', type: 'button', onclick: () => setCover('') }, 'Quitar') : ''); }
     coverIn.addEventListener('change', async () => { const f = coverIn.files[0]; coverIn.value = ''; if (!f) return; try { await setCover(await G.readImage(f, 2400)); } catch (e) { G.toast(e.message, { kind: 'err' }); } });
     drawCover(''); G.call('extra:read', { projectId: pid, part: 'cover' }).then((r) => drawCover((r.data && r.data.image) || '')).catch(() => {});
+    const readersBtn = h('button', { class: 'btn', type: 'button', onclick: () => G.go('readers') }, G.icon('comment', 16), 'Lectores beta');
     const copyBtn = h('button', { class: 'btn', type: 'button', onclick: () => G.saveProjectFile(pid) }, G.icon('save', 16), 'Guardar copia (.grafema)');
     const form = h('div', { class: 'ex-form scroll' },
       h('section', { class: 'pf-card' }, h('h2', { class: 't-sub' }, 'Proyecto completo'), h('p', { class: 'muted' }, 'Un solo archivo con capítulos, biblia, mapas y ajustes. Úsalo como respaldo o para seguir escribiendo en otra computadora.'), copyBtn),
+      h('section', { class: 'pf-card' }, h('h2', { class: 't-sub' }, 'Pedir opiniones'), h('p', { class: 'muted' }, 'Una copia para cada lector, que comenta en su navegador, y sus comentarios reunidos por capítulo.'), readersBtn),
       h('div', { class: 'col gap-4' }, h('h1', { class: 't-sub' }, 'Exportar manuscrito'), h('p', { class: 'muted' }, 'Para leer, imprimir o enviar a una editorial. El PDF incluye el nombre del autor y el título en el propio archivo y, si quieres, en la portada y el encabezado.')),
       h('div', { class: 'col gap-12' }, fTitle.el, fSub.el, fAuthor.el), pageInfo,
       h('div', { class: 'col gap-12' }, h('div', { class: 'lbl' }, 'Contenido'),

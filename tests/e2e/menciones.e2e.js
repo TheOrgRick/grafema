@@ -41,7 +41,7 @@ const SHOT = process.env.SHOTS;
     await p.mouse.move(at[0], at[1]); await p.mouse.move(at[0] + 1, at[1]); await p.waitForSelector('.mn-card'); const card = await p.locator('.mn-card').innerText(); assert.match(card, /Ana Torres[\s\S]*3 veces en este capítulo[\s\S]*la Farera[\s\S]*34/); await shot('biblia-viva');
     await p.keyboard.press('Shift'); assert.strictEqual(await p.locator('.mn-card').count(), 0);
     await tool('Quién aparece en este capítulo'); assert.deepStrictEqual(await p.$$eval('.mn-row .grow', (x) => x.map((e) => e.textContent)), ['Ana Torres', 'Luis']);
-    await p.locator('.mn-row').first().click(); await p.waitForSelector('.mn-bar'); await p.locator('.mn-block').scrollIntoViewIfNeeded(); await p.waitForTimeout(100); assert.match(await p.locator('.mn-block').innerText(), /Sale en 2 de 2 capítulos/); await shot('apariciones');
+    await p.locator('.mn-row').first().click(); await p.waitForSelector('.mn-bar'); await p.locator('.mn-block', { hasText: 'En el manuscrito' }).scrollIntoViewIfNeeded(); await p.waitForTimeout(100); assert.match(await p.locator('.mn-block', { hasText: 'En el manuscrito' }).innerText(), /Sale en 2 de 2 capítulos/); await shot('apariciones');
     ok('la tarjeta y la lista abren la ficha, y la ficha cuenta las apariciones de todo el libro');
 
     await p.locator('.mn-bar').nth(1).click(); await p.waitForSelector('.ed-content'); await p.waitForTimeout(200); assert.match(await ed.innerText(), /Nadie vio/); assert.deepStrictEqual(await marks(), ['la Farera']);

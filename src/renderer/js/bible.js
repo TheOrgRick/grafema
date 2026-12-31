@@ -224,8 +224,10 @@
         } }, G.icon('close', 12))), ta);
       }));
     }
+    let changes = null; // cambios por capítulo de la ficha abierta
+    const leaveChanges = () => { if (changes) changes.leave(); changes = null; };
     function renderEditor() {
-      G.clear(colEdit);
+      leaveChanges(); G.clear(colEdit);
       const p = sel.profileId && profById(sel.profileId);
       if (!p) {
         colEdit.appendChild(h('div', { class: 'empty', style: { height: '100%' } }, (() => { const d = h('div', { style: { width: '150px', height: '150px' }, 'aria-hidden': 'true' }); d.innerHTML = G.art.cubeMini(150); return d; })(),
@@ -259,6 +261,7 @@
           if (!back.length) return null;
           return h('div', { class: 'bb-back' }, h('div', { class: 'lbl' }, 'Vinculado desde'), h('div', { class: 'tags' }, back.map((o) => h('span', { class: 'chip link-chip' }, h('span', { class: 'dot', style: { background: typeById(o.typeId).color } }), h('button', { type: 'button', class: 'chip-name', onclick: () => { sel.typeId = sel.typeId === 'all' ? 'all' : o.typeId; sel.profileId = o.id; renderAll(); } }, nameOf(o))))));
         })(),
+        (changes = G.isPerson(t) ? G.changesBlock(pid, p, t) : null) && changes.el,
         G.appearancesBlock(pid, data, p),
         h('div', { class: 'dim', style: { padding: '8px 0 24px' } }, 'Creado ' + G.fmtDate(p.created) + ' · editado ' + G.fmtDate(p.updated))));
     }
@@ -329,6 +332,6 @@
 
     function renderAll() { renderList(); renderEditor(); }
     renderAll();
-    return { destroy() { saver.destroy(); refreshList.cancel(); } };
+    return { destroy() { leaveChanges(); saver.destroy(); refreshList.cancel(); } };
   };
 })();
