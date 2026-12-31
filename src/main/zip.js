@@ -31,7 +31,7 @@ function createZip(entries) {
     const crc = crc32(raw);
     let comp = zlib.deflateRawSync(raw, { level: 9 });
     let method = 8;
-    if (comp.length >= raw.length) { comp = raw; method = 0; }
+    if (e.store || comp.length >= raw.length) { comp = raw; method = 0; }
     const lh = Buffer.alloc(30);
     lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(20, 4); lh.writeUInt16LE(0x0800, 6); lh.writeUInt16LE(method, 8);
     lh.writeUInt16LE(time, 10); lh.writeUInt16LE(day, 12); lh.writeUInt32LE(crc, 14);

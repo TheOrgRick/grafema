@@ -28,7 +28,7 @@
     list.addEventListener('drop', (e) => { if (!id) return; e.preventDefault(); const t = target(e), moved = id; id = null; clear(); move(moved, t.next ? t.next.dataset.id : null); });
   };
 
-  // ctx: { container, scroller, pid, getEd, inEd, plus, flatten, locate, afterEdit, focusEd, lastRange, chapterTitle, renderSide, bible }
+  // ctx: { container, scroller, pid, getEd, inEd, plus, flatten, locate, afterEdit, focusEd, lastRange, chapterTitle, chapterId, renderSide, bible }
   G.writingTools = function writingTools(ctx) {
     const cfg = () => G.state.config.typing || T.DEFAULTS;
 
@@ -157,6 +157,8 @@
 
     const menu = (btn) => G.menu(btn, [
       { label: 'Revisar diálogos y signos', icon: 'check', onClick: openReview },
+      { label: 'Buscar en todo el libro', icon: 'search', hint: 'Ctrl+Mayús+B', onClick: () => G.go('booktext') },
+      { label: 'Repeticiones y muletillas', icon: 'copy', onClick: () => G.go('booktext', { tab: 'repeats', chapterId: ctx.chapterId() }) },
       { label: 'Leer en voz alta desde aquí', icon: 'speaker', onClick: read },
       { label: 'Mover selección a Recortes', icon: 'scissors', onClick: () => clip(true) },
       { separator: true },

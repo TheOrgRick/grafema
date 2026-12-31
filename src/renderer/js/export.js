@@ -100,6 +100,12 @@
 
     const pdfBtn = h('button', { class: 'btn primary', type: 'button', onclick: () => doExport('pdf') }, G.icon('export', 16), 'Exportar a PDF');
     const docxBtn = h('button', { class: 'btn', type: 'button', onclick: () => doExport('docx') }, G.icon('doc', 16), 'Manuscrito en .docx');
+    const epubBtn = h('button', { class: 'btn', type: 'button', onclick: () => doExport('epub') }, G.icon('book', 16), 'EPUB');
+    const coverBox = h('div', { class: 'ex-cover' }), coverIn = h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': 'Imagen de portada' });
+    async function setCover(image) { try { await G.call('extra:write', { projectId: pid, part: 'cover', data: { image } }); drawCover(image); } catch (e) { G.toast(G.errMsg(e), { kind: 'err' }); } }
+    function drawCover(image) { G.clear(coverBox).append(image ? h('img', { src: image, alt: 'Portada elegida' }) : '', h('button', { class: 'btn sm', type: 'button', onclick: () => coverIn.click() }, image ? 'Cambiar imagen' : 'Elegir imagen'), image ? h('button', { class: 'btn sm ghost', type: 'button', onclick: () => setCover('') }, 'Quitar') : ''); }
+    coverIn.addEventListener('change', async () => { const f = coverIn.files[0]; coverIn.value = ''; if (!f) return; try { await setCover(await G.readImage(f, 2400)); } catch (e) { G.toast(e.message, { kind: 'err' }); } });
+    drawCover(''); G.call('extra:read', { projectId: pid, part: 'cover' }).then((r) => drawCover((r.data && r.data.image) || '')).catch(() => {});
     const copyBtn = h('button', { class: 'btn', type: 'button', onclick: () => G.saveProjectFile(pid) }, G.icon('save', 16), 'Guardar copia (.grafema)');
     const form = h('div', { class: 'ex-form scroll' },
       h('section', { class: 'pf-card' }, h('h2', { class: 't-sub' }, 'Proyecto completo'), h('p', { class: 'muted' }, 'Un solo archivo con capítulos, biblia, mapas y ajustes. Úsalo como respaldo o para seguir escribiendo en otra computadora.'), copyBtn),
@@ -108,7 +114,8 @@
       h('div', { class: 'col gap-12' }, h('div', { class: 'lbl' }, 'Contenido'),
         sw('cover', 'Portada con título y autor'), sw('chapterTitles', 'Mostrar el título de cada capítulo'), sw('pageBreaks', 'Cada capítulo en página nueva'), sw('pageNumbers', 'Pie de página con numeración'), sw('header', 'Encabezado', 'Por defecto, autor y título arriba de cada página.')),
       h('div', { class: 'col gap-8' }, h('div', { class: 'lbl' }, 'Secciones a incluir'), secs, revField.el),
-      h('div', { class: 'ex-actions' }, pdfBtn, docxBtn));
+      h('div', { class: 'field' }, h('div', { class: 'lbl' }, 'Imagen de portada del EPUB'), coverBox, coverIn, h('div', { class: 'hint' }, 'Vertical, idealmente de 1600 × 2560 píxeles. Sin imagen se usa el título y el autor.')),
+      h('div', { class: 'ex-actions' }, pdfBtn, epubBtn, docxBtn));
 
     const sheet = h('div', { class: 'gx-sheet' });
     const styleEl = h('style');
@@ -153,14 +160,15 @@
       const hasMs = o.manuscript && o.chapterIds.length > 0;
       if (kind === 'docx' && !hasMs) { G.toast('El .docx contiene el manuscrito: activa «Manuscrito» y elige al menos un capítulo.', { kind: 'err' }); return; }
       if (kind === 'pdf' && !hasMs && !o.bible && !o.maps) { G.toast('Elige qué incluir: manuscrito con algún capítulo, la biblia o los mapas.', { kind: 'err' }); return; }
-      const btn = kind === 'pdf' ? pdfBtn : docxBtn;
+      if (kind === 'epub' && !hasMs) { G.toast('El EPUB contiene el manuscrito: activa «Manuscrito» y elige al menos un capítulo.', { kind: 'err' }); return; }
+      const btn = { pdf: pdfBtn, epub: epubBtn, docx: docxBtn }[kind];
       try {
         await G.flushAll();
-        const r = await G.withBusy(btn, () => G.call(kind === 'pdf' ? 'export:pdf' : 'export:docx', { projectId: pid, options: o }));
+        const r = await G.withBusy(btn, () => G.call('export:' + kind, { projectId: pid, options: o }));
         if (r.canceled) return;
         const open = { label: 'Mostrar en carpeta', fn: () => G.call('shell:showExport').catch(() => {}) };
         if (kind === 'pdf' && r.metadata === false) G.toast('PDF guardado, pero no se pudo escribir el autor en sus propiedades. Aparece en la portada si la activaste.', { kind: 'info', ms: 9000, action: open });
-        else G.toast((kind === 'pdf' ? 'PDF guardado' : 'Manuscrito guardado') + ': ' + r.path, { kind: 'ok', ms: 9000, action: open });
+        else G.toast(({ pdf: 'PDF guardado', epub: 'EPUB guardado', docx: 'Manuscrito guardado' }[kind]) + ': ' + r.path, { kind: 'ok', ms: 9000, action: open });
         if (kind === 'pdf' && o.bible && !r.profiles) G.toast('La biblia no tenía perfiles para los tipos elegidos, así que no se añadió.', { kind: 'info', ms: 6000 });
       } catch (e) { G.toast(e.message, { kind: 'err' }); }
     }

@@ -603,7 +603,7 @@
     tools = G.writingTools({
       bible,
       container, scroller, pid, plus, getEd: () => ed, inEd, flatten, locate, afterEdit, focusEd, lastRange: () => lastRange,
-      chapterTitle: () => titleInput.value, renderSide: () => { if (plus.sideTab() === 'clips') renderSide(); },
+      chapterTitle: () => titleInput.value, chapterId: () => curId, renderSide: () => { if (plus.sideTab() === 'clips') renderSide(); },
     });
 
     // ------------------------------------------------------------------ capítulos
@@ -797,6 +797,7 @@
     on(container, 'keydown', (e) => {
       if (plus.onKey(e)) return;
       if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 's') { e.preventDefault(); saver.touch(); saver.flush().then((ok) => G.toast(ok ? 'Guardado en el proyecto.' : 'No se pudo guardar.', { kind: ok ? 'ok' : 'err', ms: 1800 })); }
+      else if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 'b') { e.preventDefault(); G.go('booktext', { q: getSelection().toString().trim().slice(0, 200) }); }
       else if (e.ctrlKey && !e.shiftKey && e.key.toLowerCase() === 'f') { e.preventDefault(); toggleFind(true); }
       else if (e.key === 'Escape' && !findBar.hidden && findBar.contains(document.activeElement)) { toggleFind(false); }
     });
@@ -822,7 +823,10 @@
     await openChapter(first, true);
     return {
       destroy() { saver.destroy(); tools.destroy(); bible.destroy(); plus.destroy(); cleanups.forEach((f) => f()); clearTimeout(countTimer); cancelAnimationFrame(rafTb); },
-      afterMount() { fitZoom(); pages.now(); if (ed) ed.focus({ preventScroll: true }); },
+      afterMount() {
+        fitZoom(); pages.now(); if (ed) ed.focus({ preventScroll: true });
+        if (params && params.find) { getSelection().removeAllRanges(); toggleFind(true); fFind.value = params.find; fWord.checked = !!params.word; fCase.checked = !!params.matchCase; scan(); gotoMatch(params.index || 0); } // viene de «Todo el libro»
+      },
     };
   };
 })();
