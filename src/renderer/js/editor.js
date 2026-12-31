@@ -116,7 +116,7 @@
       getSideOpen: () => sideOpen, setSideOpen: (v) => { sideOpen = !!v; syncSide(); },
       getZoom: () => zoom, fitZoom: () => fitZoom(), pages: () => pages, paged: () => paged(),
     });
-    const paged = () => !plus.mode() && (G.state.config.pageView == null ? !G.isAndroid : G.state.config.pageView);
+    const paged = () => !plus.mode() && G.state.config.pageView !== false;
     pages = G.editorPages({
       container, paper, scroller, title: titleInput, getEd: () => ed, notes: () => plus.notes(), paged,
       onNote: () => changed(true), onNoteExit: (id) => plus.backToRef(id),
@@ -638,14 +638,14 @@
       try { G.state.project = (await G.call('chapter:reorder', { projectId: pid, order })).project; renderSide(); } catch (e) { G.toast(e.message, { kind: 'err' }); }
     }
     async function deleteChapter(c) {
-      const ok = await G.confirm({ title: 'Eliminar «' + c.title + '»', message: `Se borrará el capítulo con sus ${G.fmt(c.words || 0)} palabras. Esta acción no se puede deshacer; si dudas, primero guárdalo como .docx.`, confirmLabel: 'Eliminar capítulo', danger: true });
+      const ok = await G.confirm({ title: 'Eliminar «' + c.title + '»', message: `Sus ${G.fmt(c.words || 0)} palabras irán a la papelera del Historial, donde podrás recuperarlas durante 30 días.`, confirmLabel: 'Eliminar capítulo', danger: true });
       if (!ok) return;
       try {
         if (c.id === curId) { saver.destroy(); }
         const r = await G.call('chapter:delete', { projectId: pid, chapterId: c.id });
         G.state.project = r.project;
         if (c.id === curId) { curId = null; ed = null; await openChapter(r.project.lastChapter || r.project.chapters[0].id, true); } else renderSide();
-        G.toast('Capítulo eliminado.', { kind: 'ok' });
+        G.toast('Capítulo en la papelera.', { kind: 'ok', ms: 8000, action: { label: 'Ver papelera', fn: () => G.go('history', { chapterId: 'trash' }) } });
       } catch (e) { G.toast(e.message, { kind: 'err' }); }
     }
     async function newChapter() {

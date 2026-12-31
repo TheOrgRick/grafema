@@ -77,7 +77,8 @@ DONDE SE GUARDA TODO
 --------------------
 Solo en tu computadora:  %APPDATA%\Grafema\datos
 (Ajustes > Datos y privacidad > Abrir carpeta de datos).
-Para una copia de seguridad, copia esa carpeta. Nada se sube a la nube.
+Para copias de seguridad automaticas: Ajustes > Respaldo automatico.
+Nada se sube a la nube.
 La unica conexion a internet es la descarga, una sola vez, de los diccionarios
 del corrector; despues funciona sin conexion.
 

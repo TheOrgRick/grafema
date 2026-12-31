@@ -9,10 +9,13 @@ const INVOKE = [
   'project:exportFile', 'project:importFile', 'project:importCopy', 'project:exportData', 'project:importData',
   'chapter:create', 'chapter:read', 'chapter:write', 'chapter:rename', 'chapter:delete', 'chapter:reorder', 'chapter:importDocx', 'chapter:exportDocx',
   'bible:read', 'bible:write', 'map:read', 'map:write', 'maps:list', 'maps:create', 'maps:rename', 'maps:duplicate', 'maps:delete',
+  'history:list', 'history:read', 'history:save', 'history:restore',
+  'trash:projects', 'trash:restoreProject', 'trash:purgeProject', 'trash:restoreChapter', 'trash:purgeChapter',
+  'backup:status', 'backup:choose', 'backup:off', 'backup:now',
   'export:preview', 'export:sources', 'export:pdf', 'export:docx',
   'window:setSize', 'spell:info', 'spell:setLanguages', 'app:pendingFile',
 ];
-const EVENTS = ['app:request-flush', 'spell:status', 'project:opened-file'];
+const EVENTS = ['app:request-flush', 'spell:status', 'project:opened-file', 'backup:error'];
 
 contextBridge.exposeInMainWorld('grafema', {
   platform: process.platform,

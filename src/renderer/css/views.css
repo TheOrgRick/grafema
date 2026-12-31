@@ -93,7 +93,7 @@
 .paper .pn-t:empty::before { content: attr(data-ph); opacity: .5; }
 .ch-title { display: block; width: 100%; margin: 0 0 24pt; padding: 18pt 0 0; border: 0; border-radius: var(--r-sm); outline: none; resize: none; overflow: hidden; field-sizing: content; background: transparent; color: inherit; font: inherit; font-size: 22pt; line-height: 1.25; font-weight: 700; text-align: center; }
 .ch-title:hover { background: color-mix(in srgb, var(--accent) 7%, transparent); } .ch-title:focus { background: color-mix(in srgb, var(--accent) 12%, transparent); }
-/* Texto continuo: Android, pantallas estrechas y los modos enfoque y lectura. */
+/* Texto continuo: a elección, y siempre en los modos enfoque y lectura. */
 .paper.flow { width: min(var(--page-w), calc(var(--avail, 100vw) - 24px)); padding: 40px clamp(18px, 7%, var(--m-r)) 64px clamp(18px, 7%, var(--m-l)); background: var(--paper); border: 1px solid var(--line); border-radius: 2px; box-shadow: var(--shadow); }
 .paper.flow .pn { position: static; padding: 3px 0; } .paper.flow .pg-notes { display: flex; flex-direction: column; margin-top: 28px; padding-top: 10px; border-top: 1px solid var(--paper-guide); }
 .paper.flow .pg-notes[hidden] { display: none; }
