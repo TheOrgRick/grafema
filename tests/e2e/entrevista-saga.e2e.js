@@ -21,9 +21,9 @@ const ok = (n) => console.log('  ✓ ' + n);
     await p.getByRole('button', { name: 'Más acciones de Libro uno' }).click(); await p.getByRole('menuitem', { name: 'Unir a una saga' }).click();
     await p.getByRole('button', { name: 'Unir', exact: true }).click(); await p.getByText('Escribe un nombre para la saga.').waitFor(); ok('pide nombre para la saga');
     await p.getByLabel('Nombre de la saga').fill('El faro'); await p.getByRole('button', { name: 'Unir', exact: true }).click(); await p.getByText('Hay perfiles con el mismo nombre: Marta').waitFor(); ok('une los libros y avisa de nombres repetidos');
-    assert.strictEqual(await p.locator('.proj-card .badge', { hasText: 'El faro' }).count(), 2);
+    assert.strictEqual(await p.locator('.proj-card .pc-name', { hasText: 'Saga El faro' }).count(), 2);
 
-    await p.evaluate((id) => G.openProject(id, 'bible'), one); await p.getByText('Compartida por los 2 libros de «El faro».').waitFor(); assert.strictEqual(await p.locator('.bb-item').count(), 4); assert.ok(!(await p.locator('.bb-types').innerText()).includes('null')); ok('la biblia muestra los perfiles de los dos libros');
+    await p.evaluate((id) => G.openProject(id, 'bible'), one); await p.getByText('Compartida por los 2 libros de «El faro».').waitFor(); assert.strictEqual(await p.locator('.bb-item').count(), 4); assert.ok(!(await p.locator('.bb-items').innerText()).includes('null')); ok('la biblia muestra los perfiles de los dos libros');
     await p.locator('.bb-item', { hasText: 'Elena' }).click(); await p.getByRole('button', { name: 'Entrevistar' }).click();
     const q1 = await p.locator('.iv-q').innerText(); await p.getByLabel('Respuesta').fill('El olor a sal.'); await p.getByRole('button', { name: 'Guardar y seguir' }).click();
     const q2 = await p.locator('.iv-q').innerText(); assert.notStrictEqual(q1, q2); assert.ok(await p.getByText('1 respuesta guardada').isVisible());
@@ -34,7 +34,7 @@ const ok = (n) => console.log('  ✓ ' + n);
     await p.getByRole('button', { name: 'Quitar esta respuesta' }).first().click(); assert.strictEqual(await p.locator('.iv-item').count(), 1); await p.getByRole('button', { name: 'Deshacer' }).click(); assert.strictEqual(await p.locator('.iv-item').count(), 2); ok('quitar una respuesta se puede deshacer');
 
     await p.locator('[data-nav=home]').click(); await p.getByRole('button', { name: 'Más acciones de Libro dos' }).click(); await p.getByRole('menuitem', { name: 'Saga «El faro»' }).click(); await shot('saga'); await p.getByRole('button', { name: 'Sacar de la saga' }).click();
-    await p.waitForFunction(() => !document.querySelector('.proj-card .badge')); assert.strictEqual((await profiles(two)).length, 4); ok('salir de la saga conserva la copia');
+    await p.waitForFunction(() => document.querySelector('.proj-card') && !/Saga/.test(document.querySelector('.proj-grid').textContent)); assert.strictEqual((await profiles(two)).length, 4); ok('salir de la saga conserva la copia');
     assert.deepStrictEqual(t.errors, []); ok('sin errores de consola');
   } catch (e) { console.log('  ✗ FALLO:', e.stack.slice(0, 900)); await shot('fallo'); process.exitCode = 1; } finally { await t.close(); }
 })();

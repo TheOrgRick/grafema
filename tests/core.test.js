@@ -181,6 +181,9 @@ test('actualizar proyecto: valida nombre, sanea página y base de texto', async 
   const { call } = await loggedIn();
   const { project } = await call('project:create', { name: 'P' });
   assert.strictEqual((await call('project:update', { id: project.id, patch: { name: '' } })).code, 'NAME_REQUIRED');
+  const ic = (await call('project:update', { id: project.id, patch: { icon: 'Faro', color: '#6CB6FF' } })).project;
+  assert.deepStrictEqual([ic.icon, ic.color], ['Faro', '#6CB6FF']);
+  assert.strictEqual((await call('project:update', { id: project.id, patch: { color: 'red;x' } })).project.color, '', 'un color no válido se descarta');
   const r = await call('project:update', { id: project.id, patch: { page: { size: 'zzz', margins: { top: -5, left: 99999, right: 'x', bottom: 720 } }, defaults: { font: "Ge'org;ia", size: 500, lh: 'x' } } });
   assert.strictEqual(r.project.page.size, 'carta');
   assert.strictEqual(r.project.page.margins.top, 0);

@@ -95,6 +95,8 @@ function createCore(opts) {
       author: clip(p.author, 80, ''),
       genre: clip(p.genre, 40, ''),
       description: clip(p.description, 500, ''),
+      icon: clip(p.icon, 20, ''),
+      color: /^#[0-9A-F]{6}$/.test(p.color) ? p.color : '',
       created: p.created || nowIso(),
       updated: p.updated || nowIso(),
       chapters,
@@ -401,7 +403,7 @@ function createCore(opts) {
               if (old && Array.isArray(old.edges)) links = old.edges.length;
             }
             out.push({
-              id: p.id, name: p.name, author: p.author, genre: p.genre, description: p.description, created: p.created, updated: p.updated,
+              id: p.id, name: p.name, author: p.author, genre: p.genre, icon: p.icon, color: p.color, description: p.description, created: p.created, updated: p.updated,
               chapters: p.chapters.length, words: totalWords(p),
               profiles: bible && Array.isArray(bible.profiles) ? bible.profiles.length : 0,
               links, saga: p.saga,
@@ -439,13 +441,15 @@ function createCore(opts) {
       if (patch.name !== undefined) { const n = clip(patch.name, 80, ''); if (!n) throw new AppError('NAME_REQUIRED', 'El nombre no puede quedar vacío.', 'name'); p.name = n; }
       if (patch.author !== undefined) p.author = clip(patch.author, 80, '');
       if (patch.genre !== undefined) p.genre = clip(patch.genre, 40, '');
+      if (patch.icon !== undefined) p.icon = clip(patch.icon, 20, '');
+      if (patch.color !== undefined) p.color = /^#[0-9A-F]{6}$/.test(patch.color) ? patch.color : '';
       if (patch.description !== undefined) p.description = clip(patch.description, 500, '');
       if (patch.page !== undefined) p.page = DocModel.sanitizePage(patch.page);
       if (patch.defaults !== undefined) p.defaults = DocModel.sanitizeDefaults(patch.defaults);
       if (patch.export !== undefined && patch.export && typeof patch.export === 'object' && JSON.stringify(patch.export).length < 10000) p.export = patch.export;
       if (patch.lastChapter !== undefined && p.chapters.some((c) => c.id === patch.lastChapter)) p.lastChapter = patch.lastChapter;
       if (patch.lastMap !== undefined && S.isId(patch.lastMap) && fs.existsSync(mapFile(p.id, patch.lastMap))) p.lastMap = patch.lastMap;
-      writeProject(p, !(Object.keys(patch).every((k) => k === 'export' || k === 'lastChapter' || k === 'lastMap')));
+      writeProject(p, !(Object.keys(patch).every((k) => k === 'export' || k === 'lastChapter' || k === 'lastMap' || k === 'icon' || k === 'color')));
       return { project: p };
     },
     'project:delete': async (d) => {
