@@ -28,7 +28,7 @@
     list.addEventListener('drop', (e) => { if (!id) return; e.preventDefault(); const t = target(e), moved = id; id = null; clear(); move(moved, t.next ? t.next.dataset.id : null); });
   };
 
-  // ctx: { container, scroller, pid, getEd, inEd, plus, flatten, locate, afterEdit, focusEd, lastRange, chapterTitle, renderSide }
+  // ctx: { container, scroller, pid, getEd, inEd, plus, flatten, locate, afterEdit, focusEd, lastRange, chapterTitle, renderSide, bible }
   G.writingTools = function writingTools(ctx) {
     const cfg = () => G.state.config.typing || T.DEFAULTS;
 
@@ -159,6 +159,8 @@
       { label: 'Revisar diálogos y signos', icon: 'check', onClick: openReview },
       { label: 'Leer en voz alta desde aquí', icon: 'speaker', onClick: read },
       { label: 'Mover selección a Recortes', icon: 'scissors', onClick: () => clip(true) },
+      { separator: true },
+      ...ctx.bible.items(),
       { separator: true },
       { label: 'Raya, comillas y puntos al escribir…', icon: 'sliders', onClick: openOptions },
     ], { align: 'right' });

@@ -14,12 +14,13 @@
   const CM = (tw) => Math.round((tw / 566.93) * 100) / 100;
   const TW = (cm) => Math.round(cm * 566.93);
 
-  G.views.editor = async function editorView(container) {
+  G.views.editor = async function editorView(container, params) {
     const P = () => G.state.project;
     const pid = P().id;
     let curId = null, ed = null, loading = false, token = 0, lastRange = null, pendingSize = 12, zoom = 100, sideOpen = !G.root.classList.contains('bp-sm');
     let rafTb = 0, countTimer = 0;
     let pages = null;  // hojas, encabezado, pie y notas (editor-pages.js)
+    let bible = null;  // nombres de la biblia en el texto (mentions.js)
     let tools = null;  // raya, comillas, recortes y lectura en voz alta (writing.js)
     let plus = null;   // extensiones del editor (editor-plus.js): notas, comentarios, cambios, modos
     const cleanups = [];
@@ -596,7 +597,9 @@
       else { clearPaint(); matches = []; mIdx = -1; fInfo.textContent = ''; focusEd(); }
     }
     cleanups.push(clearPaint);
+    bible = G.liveBible({ scroller, pid, getEd: () => ed, flatten, locate });
     tools = G.writingTools({
+      bible,
       container, scroller, pid, plus, getEd: () => ed, inEd, flatten, locate, afterEdit, focusEd, lastRange: () => lastRange,
       chapterTitle: () => titleInput.value, renderSide: () => { if (plus.sideTab() === 'clips') renderSide(); },
     });
@@ -770,7 +773,7 @@
       document.execCommand('defaultParagraphSeparator', false, 'p');
       plus.attach(el);
       el.addEventListener('input', () => { normalize(); captureRange(); changed(); scheduleToolbar(); });
-      tools.attach(el);
+      tools.attach(el); bible.attach(el);
       el.addEventListener('paste', (e) => { e.preventDefault(); pasteFrom(e.clipboardData); });
       el.addEventListener('copy', copyTo); el.addEventListener('cut', copyTo);
       el.addEventListener('drop', (e) => { if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) e.preventDefault(); });
@@ -813,10 +816,10 @@
     on(scroller, 'scroll', showPage);
     on(document, 'g:config', () => { fitZoom(); pages.now(); });
     applyPage(); syncSide(); renderSide();
-    const first = P().chapters.some((c) => c.id === P().lastChapter) ? P().lastChapter : P().chapters[0].id;
+    const first = [params && params.chapterId, P().lastChapter].find((id) => P().chapters.some((c) => c.id === id)) || P().chapters[0].id;
     await openChapter(first, true);
     return {
-      destroy() { saver.destroy(); tools.destroy(); plus.destroy(); cleanups.forEach((f) => f()); clearTimeout(countTimer); cancelAnimationFrame(rafTb); },
+      destroy() { saver.destroy(); tools.destroy(); bible.destroy(); plus.destroy(); cleanups.forEach((f) => f()); clearTimeout(countTimer); cancelAnimationFrame(rafTb); },
       afterMount() { fitZoom(); pages.now(); if (ed) ed.focus({ preventScroll: true }); },
     };
   };

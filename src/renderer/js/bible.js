@@ -244,6 +244,7 @@
           if (!back.length) return null;
           return h('div', { class: 'bb-back' }, h('div', { class: 'lbl' }, 'Vinculado desde'), h('div', { class: 'tags' }, back.map((o) => h('span', { class: 'chip link-chip' }, h('span', { class: 'dot', style: { background: typeById(o.typeId).color } }), h('button', { type: 'button', class: 'chip-name', onclick: () => { sel.typeId = sel.typeId === 'all' ? 'all' : o.typeId; sel.profileId = o.id; renderAll(); } }, nameOf(o))))));
         })(),
+        G.appearancesBlock(pid, data, p),
         h('div', { class: 'dim', style: { padding: '8px 0 24px' } }, 'Creado ' + G.fmtDate(p.created) + ' · editado ' + G.fmtDate(p.updated))));
     }
 

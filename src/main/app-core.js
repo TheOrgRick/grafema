@@ -28,6 +28,7 @@ function defaultConfig() {
     spell: ['es-MX', 'en-US'],
     typing: Object.assign({}, Typography.DEFAULTS),
     voice: { name: '', rate: 1 },
+    mentions: true,
     author: '',
     defaults: Object.assign({}, DocModel.DEFAULT_DEFAULTS),
   };
@@ -50,6 +51,7 @@ function sanitizeConfig(raw) {
     backupDir: typeof r.backupDir === 'string' && path.isAbsolute(r.backupDir) ? r.backupDir : '',
     spell: Array.isArray(r.spell) ? [...new Set(r.spell.filter((l) => SPELL_LANGS.includes(l)))].slice(0, 4) : d.spell,
     typing: ((t) => ({ dash: typeof t.dash === 'boolean' ? t.dash : d.typing.dash, dots: typeof t.dots === 'boolean' ? t.dots : d.typing.dots, quotes: ['latin', 'english', 'off'].includes(t.quotes) ? t.quotes : d.typing.quotes }))(r.typing || {}),
+    mentions: r.mentions !== false,
     voice: ((v) => ({ name: typeof v.name === 'string' ? v.name.slice(0, 200) : '', rate: Number.isFinite(v.rate) ? Math.min(2, Math.max(0.5, v.rate)) : 1 }))(r.voice || {}),
     defaults: DocModel.sanitizeDefaults(r.defaults || d.defaults),
     author: typeof r.author === 'string' ? r.author.replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '',
@@ -495,6 +497,12 @@ function createCore(opts) {
       if (!ch) throw new AppError('NO_CHAPTER', 'No se encontró el capítulo.');
       const r = readChapterModel(p, ch.id);
       return { title: ch.title, model: r.model, warnings: r.warnings };
+    },
+    // Texto sin formato de todo el libro, para buscar y contar.
+    'chapter:texts': async (d) => {
+      const p = readProject(d && d.projectId);
+      const text = (id) => { try { return DocModel.plainText(readChapterModel(p, id).model); } catch (_) { return ''; } }; // un capítulo dañado no impide ver los demás
+      return { chapters: p.chapters.map((c) => ({ id: c.id, title: c.title, text: text(c.id) })) };
     },
     'chapter:write': async (d) => {
       const p = readProject(d && d.projectId);

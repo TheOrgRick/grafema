@@ -1,0 +1,11 @@
+/* ========== Biblia viva en el manuscrito ========== */
+::highlight(g-bible) { text-decoration: underline dotted var(--accent) 1.5px; }
+.mn-card { position: fixed; z-index: 60; width: 300px; display: flex; flex-direction: column; align-items: flex-start; gap: 10px; padding: 12px 14px; background: var(--surface-2); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--shadow); font-size: 13px; }
+.mn-head { width: 100%; gap: 10px; } .mn-head img { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; }
+.mn-facts { margin: 0; width: 100%; display: grid; grid-template-columns: minmax(70px, auto) 1fr; gap: 4px 10px; } .mn-facts dt { color: var(--text-2); max-width: 110px; }
+.mn-facts dd { margin: 0; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.mn-block { padding-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.mn-bars { display: flex; gap: 3px; overflow-x: auto; padding: 2px 2px 6px; }
+.mn-bar { flex: 1 0 18px; max-width: 34px; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 0; background: none; border: 0; color: var(--text-2); cursor: pointer; }
+.mn-col { width: 100%; height: 56px; display: flex; align-items: flex-end; background: var(--surface-2); border-radius: 4px; overflow: hidden; } .mn-fill { width: 100%; background: var(--accent); } .mn-num { font-size: 11px; } .mn-bar:hover .mn-col { outline: 1px solid var(--accent-line); }
+.mn-list { max-height: 50vh; display: flex; flex-direction: column; gap: 2px; } .mn-row { display: flex; align-items: center; gap: 10px; padding: 9px 10px; background: none; border: 0; border-radius: var(--r); color: inherit; font: inherit; text-align: left; cursor: pointer; } .mn-row:hover { background: var(--surface-2); }
