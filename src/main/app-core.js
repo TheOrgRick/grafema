@@ -723,6 +723,15 @@ function createCore(opts) {
       S.writeAtomic(file, sizeCheckJson(d.data, 'esta sección'), { backup: true });
       return {};
     },
+    // Partes opcionales del proyecto (línea de tiempo, árbol familiar): extra/<parte>.json
+    'extra:read': async (d) => ({ data: S.readJson(extraFile(d && d.projectId, d && d.part), null).value }),
+    'extra:write': async (d) => {
+      const file = extraFile(d && d.projectId, d && d.part);
+      if (!d.data || typeof d.data !== 'object' || Array.isArray(d.data)) throw new AppError('BAD_DATA', 'Los datos no son válidos.');
+      S.ensureDir(path.dirname(file));
+      S.writeAtomic(file, sizeCheckJson(d.data, 'esta sección'), { backup: true });
+      return {};
+    },
     'maps:list': async (d) => {
       const pid = d && d.projectId; projDir(pid);
       const maps = listMaps(pid);
