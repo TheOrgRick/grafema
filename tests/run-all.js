@@ -1,6 +1,6 @@
 'use strict';
 // Ejecuta las pruebas automáticas (sin dependencias). Uso: node tests/run-all.js
-const files = ['./docx.test.js', './core.test.js', './proyecto-archivo.test.js', './historial.test.js', './android.test.js', './novedades.test.js', './ipc.test.js', './main.test.js'];
+const files = ['./docx.test.js', './core.test.js', './proyecto-archivo.test.js', './historial.test.js', './novedades.test.js', './ipc.test.js', './main.test.js'];
 (async () => {
   let failed = 0, passed = 0;
   for (const f of files) {

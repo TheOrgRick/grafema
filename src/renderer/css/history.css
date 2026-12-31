@@ -15,5 +15,4 @@
 .hs-text del { color: var(--del); background: color-mix(in srgb, var(--del) 10%, transparent); }
 .hs-trash { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
 .bp-sm .hs-ch { width: 170px; } .bp-sm .hs-ver { width: 210px; } .bp-sm .hs-page { padding: 16px; }
-.android .hs { flex-direction: column; } .android .hs-ch, .android .hs-ver { width: auto; max-height: 28%; border-right: 0; border-bottom: 1px dotted var(--line); }
 .hs-when { min-width: 220px; }

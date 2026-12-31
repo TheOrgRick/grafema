@@ -467,16 +467,6 @@ function createCore(opts) {
       held = null;
       return r;
     },
-    // Variantes sin cuadros de diálogo ni rutas: las usa la versión de Android (el sistema entrega y recibe los bytes).
-    'project:exportData': async (d) => {
-      const { project, buffer } = exportProjectBuffer(d && d.projectId);
-      return { fileName: safeFileName(project.name, 'proyecto') + ProjectFile.EXT, base64: buffer.toString('base64'), bytes: buffer.length };
-    },
-    'project:importData': async (d) => {
-      const b64 = d && d.base64;
-      if (typeof b64 !== 'string' || !b64 || b64.length > 560 * 1024 * 1024) throw new AppError('FILE_INVALID', 'Este archivo no es un proyecto de Grafema.');
-      return importProjectBuffer(Buffer.from(b64, 'base64'));
-    },
 
     // --- capítulos ---
     'chapter:create': async (d) => {
