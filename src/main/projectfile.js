@@ -27,7 +27,7 @@ const MAX_ENTRIES = 400;                    // capítulos + mapas + archivos fij
 const RE_FIXED = /^(manifest|project|bible)\.json$/;
 const RE_MAP = /^maps\/[a-f0-9]{16}\.json$/;
 // Partes opcionales del proyecto; cada una es un JSON independiente.
-const EXTRA_PARTS = ['clips', 'scenes', 'goals', 'progress'];
+const EXTRA_PARTS = ['clips', 'scenes', 'goals', 'progress', 'timeline', 'family'];
 const RE_EXTRA = new RegExp(`^extra/(${EXTRA_PARTS.join('|')})\\.json$`);
 const RE_CHAPTER = /^chapters\/[a-f0-9]{16}\.docx$/;
 const wanted = (name) => RE_FIXED.test(name) || RE_MAP.test(name) || RE_EXTRA.test(name) || RE_CHAPTER.test(name);
