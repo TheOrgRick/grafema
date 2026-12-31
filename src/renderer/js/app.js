@@ -9,6 +9,7 @@
     { id: 'editor', label: 'Manuscrito', icon: 'doc', project: true },
     { id: 'bible', label: 'Biblia del proyecto', short: 'Biblia', icon: 'book', project: true },
     { id: 'map', label: 'Mapa de ideas', short: 'Mapa', icon: 'network', project: true },
+    { id: 'world', label: 'Mundo', icon: 'globe', project: true },
     { id: 'export', label: 'Exportar', icon: 'export', project: true },
   ];
   let shell = null, navToken = 0, follow = true;

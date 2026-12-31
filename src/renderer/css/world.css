@@ -1,0 +1,36 @@
+/* ========== Mundo: mapas ilustrados, línea de tiempo y árbol familiar ========== */
+.wd-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px dotted var(--line); }
+.wd-state { margin-left: auto; font-size: 12px; }
+.wd .btn.on { background: var(--accent-soft); border-color: var(--accent); }
+.wd .select.sm { width: auto; max-width: 200px; }
+.wd-maps { display: flex; gap: 6px; flex-wrap: wrap; }
+.wd-eico { color: var(--accent-text); } .wd-eact { display: flex; justify-content: center; }
+.wd-photo { width: 100%; max-height: 200px; object-fit: cover; border-radius: var(--r); }
+
+.wd-atlas.placing, .wd-atlas.placing .wd-pin { cursor: crosshair; }
+.wd-img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
+.wd-pin { position: absolute; width: 0; height: 0; cursor: grab; transform: scale(var(--inv, 1)); outline: 0; }
+.wd-dot { position: absolute; left: -15px; top: -34px; width: 30px; height: 30px; display: grid; place-items: center; color: #0A0A0A; background: var(--nc); border: 2px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(0, 0, 0, .45); }
+.wd-dot .ico { transform: rotate(45deg); }
+.wd-plabel { position: absolute; left: 0; top: 4px; transform: translateX(-50%); padding: 1px 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); font-size: 12px; line-height: 18px; white-space: nowrap; }
+.wd-pin.sel .wd-plabel { border-color: var(--accent); } .wd-pin.sel { z-index: 2; }
+.wd-pin.sel .wd-dot, .wd-pin:focus-visible .wd-dot { box-shadow: 0 0 0 3px var(--accent), 0 2px 6px rgba(0, 0, 0, .45); }
+
+.wd-tl { flex: 1; min-width: 0; position: relative; padding: 28px 32px 48px; }
+.wd-tlcol { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding-left: 28px; border-left: 2px solid var(--line); }
+.wd-ev { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; width: 100%; padding: 12px 16px; text-align: left; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); }
+.wd-ev::before { content: ''; position: absolute; left: -36px; top: 18px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); border: 2px solid var(--bg); }
+.wd-ev.birth::before { background: var(--ok); } .wd-ev.death::before { background: var(--text-2); }
+.wd-ev:hover { border-color: var(--btn-line); } .wd-ev.sel { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.wd-date { font-size: 12px; color: var(--accent-text); } .wd-title { font-weight: 600; }
+.wd-people { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+.wd-warn { display: flex; align-items: center; gap: 6px; color: var(--danger); font-size: 13px; }
+.wd-gap { font-size: 12px; color: var(--text-2); padding: 2px 0; } .wd-chap { font-size: 14px; margin-top: 12px; }
+.wd-dates { display: grid; grid-template-columns: 1fr 1.3fr .8fr; gap: 8px; }
+
+.wd-line { fill: none; stroke: var(--btn-line); stroke-width: 1.8; } .wd-line.ended { stroke-dasharray: 5 5; }
+.wd-card { position: absolute; display: flex; align-items: center; gap: 10px; padding: 0 12px 0 10px; text-align: left; color: var(--text); background: var(--surface-2); border: 1px solid var(--line); border-top: 3px solid var(--nc); border-radius: var(--r); }
+.wd-card:hover { border-color: var(--btn-line); border-top-color: var(--nc); } .wd-card.sel { border-color: var(--accent); border-top-color: var(--nc); box-shadow: 0 0 0 2px var(--accent-soft); }
+.wd-face { flex: none; width: 40px; height: 40px; border-radius: 50%; object-fit: cover; } .wd-face.none { display: grid; place-items: center; background: var(--surface-3); color: var(--nc); }
+.wd-name { font-weight: 600; line-height: 18px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; }
+.wd-kid { padding-left: 12px; border-left: 2px solid var(--line); }

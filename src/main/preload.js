@@ -8,7 +8,7 @@ const INVOKE = [
   'project:list', 'project:create', 'project:load', 'project:update', 'project:delete',
   'project:exportFile', 'project:importFile', 'project:exportData', 'project:importData',
   'chapter:create', 'chapter:read', 'chapter:write', 'chapter:rename', 'chapter:delete', 'chapter:reorder', 'chapter:importDocx', 'chapter:exportDocx',
-  'bible:read', 'bible:write', 'map:read', 'map:write', 'maps:list', 'maps:create', 'maps:rename', 'maps:duplicate', 'maps:delete',
+  'bible:read', 'bible:write', 'extra:read', 'extra:write', 'map:read', 'map:write', 'maps:list', 'maps:create', 'maps:rename', 'maps:duplicate', 'maps:delete',
   'export:preview', 'export:sources', 'export:pdf', 'export:docx',
   'window:setSize', 'spell:info', 'spell:setLanguages', 'app:pendingFile',
 ];
