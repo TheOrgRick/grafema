@@ -67,27 +67,12 @@
       const p = await projectDialog(null);
       if (p) { G.toast('Proyecto «' + p.name + '» creado.', { kind: 'ok' }); await G.openProject(p.id, 'editor'); }
     }
-    async function importProject() {
-      try {
-        const r = await G.call('project:importFile');
-        if (r.canceled) return;
-        G.toast('Proyecto «' + r.project.name + '» importado.' + (r.warnings && r.warnings.length ? ' ' + r.warnings[0] : ''), { kind: r.warnings && r.warnings.length ? 'warn' : 'ok', ms: 5000 });
-        await G.openProject(r.project.id, 'editor');
-      } catch (e) { G.toast(e.message, { kind: 'err' }); }
-    }
-    async function exportProject(p) {
-      try {
-        if (G.state.project && G.state.project.id === p.id) await G.flushAll();
-        const r = await G.call('project:exportFile', { projectId: p.id });
-        if (!r.canceled) G.toast('Proyecto guardado como archivo .grafema.', { kind: 'ok' });
-      } catch (e) { G.toast(e.message, { kind: 'err' }); }
-    }
     async function editProject(p) {
       const r = await projectDialog(p);
       if (r) { if (G.state.project && G.state.project.id === r.id) { G.state.project = r; G.refreshShell(); } await reload(); }
     }
     async function deleteProject(p) {
-      const ok = await G.confirm({ title: 'Eliminar «' + p.name + '»', message: `Se eliminarán sus ${p.chapters} capítulo(s), la biblia y el mapa de ideas. Esta acción no se puede deshacer. Si quieres conservar el texto, primero expórtalo ${G.isAndroid ? 'como .grafema' : 'a .docx'}.`, confirmLabel: 'Eliminar proyecto', danger: true });
+      const ok = await G.confirm({ title: 'Eliminar «' + p.name + '»', message: `Se eliminarán sus ${p.chapters} capítulo(s), la biblia y el mapa de ideas. Esta acción no se puede deshacer. Si quieres conservarlo, primero guarda una copia del proyecto.`, confirmLabel: 'Eliminar proyecto', danger: true });
       if (!ok) return;
       try {
         await G.call('project:delete', { id: p.id });
@@ -101,7 +86,7 @@
       { label: 'Abrir biblia', icon: 'book', onClick: () => G.openProject(p.id, 'bible') },
       { label: 'Abrir mapa de ideas', icon: 'network', onClick: () => G.openProject(p.id, 'map') },
       { separator: true },
-      { label: 'Exportar proyecto (.grafema)', icon: 'doc', onClick: () => exportProject(p) },
+      { label: 'Guardar copia (.grafema)', icon: 'save', onClick: () => G.saveProjectFile(p.id) },
       { separator: true },
       { label: 'Editar datos', icon: 'edit', onClick: () => editProject(p) },
       { label: 'Eliminar', icon: 'trash', danger: true, onClick: () => deleteProject(p) },
@@ -124,7 +109,7 @@
           h('p', { class: 'muted hero-p' }, 'Manuscrito, biblia de la historia y mapa de ideas, todo en ' + (G.isAndroid ? 'tu teléfono.' : 'tu computadora.')),
           h('div', { class: 'row gap-12 wrap' },
             h('button', { class: 'btn primary', type: 'button', onclick: createProject }, G.icon('plus', 16), 'Nuevo proyecto'),
-            h('button', { class: 'btn', type: 'button', onclick: importProject }, G.icon('doc', 16), 'Importar proyecto'),
+            h('button', { class: 'btn', type: 'button', onclick: G.openProjectFile, title: 'También puedes arrastrar el archivo a esta ventana' }, G.icon('folder', 16), 'Abrir archivo .grafema'),
             projects.length ? h('button', { class: 'btn upper', type: 'button', onclick: () => G.openProject(projects[0].id, 'editor') }, 'Continuar escribiendo', G.icon('arrowUR', 14)) : null)),
         svgBox('hero-art', G.art.hero('home'))));
 
@@ -146,7 +131,8 @@
             h('div', { class: 'row gap-16 wrap', style: { marginTop: '20px' } },
               h('button', { class: 'btn primary', type: 'button', onclick: () => G.openProject(r.id, 'editor') }, 'Continuar escribiendo', G.icon('arrowUR', 14)),
               h('button', { class: 'link caps', type: 'button', onclick: () => G.openProject(r.id, 'bible') }, 'Abrir biblia'),
-              h('button', { class: 'link caps', type: 'button', onclick: () => G.openProject(r.id, 'map') }, 'Mapa de ideas'))),
+              h('button', { class: 'link caps', type: 'button', onclick: () => G.openProject(r.id, 'map') }, 'Mapa de ideas'),
+              h('button', { class: 'link caps', type: 'button', onclick: () => G.saveProjectFile(r.id) }, 'Guardar copia'))),
           svgBox('recent-deco', G.art.cubeMini(180))));
 
         const grid = h('div', { class: 'proj-grid' }, projects.map((p) => {

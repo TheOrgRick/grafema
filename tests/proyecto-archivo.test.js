@@ -10,8 +10,9 @@ const DM = require('../src/shared/docmodel');
 const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), 'grafema-pf-'));
 function make() {
   const state = { openResult: null, saveResult: null };
-  const core = createCore({ dataDir: tmp(), deps: { dialog: { open: async () => state.openResult, save: async () => state.saveResult }, getFonts: async () => [] } });
-  return { state, core, call: core.invoke };
+  const dir = tmp();
+  const core = createCore({ dataDir: dir, deps: { dialog: { open: async () => state.openResult, save: async () => state.saveResult }, getFonts: async () => [] } });
+  return { state, core, dir, call: core.invoke };
 }
 const doc = (text) => ({ blocks: [{ t: 'h1', runs: [{ text: 'Título' }] }, { t: 'p', runs: [{ text, b: true }, { text: ' resto' }] }] });
 
@@ -66,15 +67,38 @@ test('ida y vuelta: exportar y luego importar conserva capítulos, biblia (con i
   assert.strictEqual(m.data.nodes[0].text, 'pista'); assert.strictEqual(m.name, 'Mapa de pistas');
   assert.strictEqual((await b.call('project:list')).projects.length, 1);
 });
-test('importar en el mismo equipo crea una copia y no pisa el original', async () => {
+test('importar en el mismo equipo pregunta antes, y agregarlo crea una copia sin pisar el original', async () => {
   const t = make(); const orig = await projectWithEverything(t);
   const out = path.join(tmp(), 'p.grafema'); t.state.saveResult = out;
   await t.call('project:exportFile', { projectId: orig.project.id });
   t.state.openResult = [out];
-  const r = await t.call('project:importFile');
-  assert.ok(r.ok); assert.strictEqual(r.project.name, 'La noche larga (importado)');
+  const ask = await t.call('project:importFile');
+  assert.ok(ask.ok && !ask.project); assert.strictEqual(ask.exists.id, orig.project.id);
+  assert.strictEqual(ask.file.words, ask.exists.words); assert.ok(ask.file.edited);
+  assert.strictEqual((await t.call('project:list')).projects.length, 1, 'preguntar no importa nada');
+  assert.strictEqual((await t.call('project:importCopy', { token: 'otro' })).ok, false);
+  const r = await t.call('project:importCopy', { token: ask.token });
+  assert.ok(r.ok); assert.strictEqual((await t.call('project:importCopy', { token: ask.token })).ok, false, 'el token sirve una vez');
+  assert.strictEqual(r.project.name, 'La noche larga (importado)');
   const list = (await t.call('project:list')).projects;
   assert.strictEqual(list.length, 2);
+});
+test('el mismo proyecto se reconoce al ir y volver entre dos equipos', async () => {
+  const a = make(); const orig = await projectWithEverything(a); const b = make();
+  const send = async (from, id, to) => to.call('project:importData', { base64: (await from.call('project:exportData', { projectId: id })).base64 });
+  const inB = await send(a, orig.project.id, b); assert.ok(inB.project);
+  const again = await send(a, orig.project.id, b); assert.strictEqual(again.exists.id, inB.project.id);
+  const back = await send(b, inB.project.id, a); assert.strictEqual(back.exists.id, orig.project.id);
+});
+test('exportar: informa qué lleva la copia y avisa si falta el archivo de un capítulo', async () => {
+  const t = make(); const { project, ch2 } = await projectWithEverything(t);
+  t.state.saveResult = path.join(tmp(), 'p.grafema');
+  const r = await t.call('project:exportFile', { projectId: project.id });
+  assert.deepStrictEqual(r.warnings, []); assert.strictEqual(r.summary.chapters, project.chapters.length + 1);
+  assert.strictEqual(r.summary.profiles, 1); assert.strictEqual(r.summary.maps, 2); assert.ok(r.summary.words > 0);
+  fs.rmSync(path.join(t.dir, 'proyectos', project.id, 'chapters', ch2.id + '.docx'));
+  const bad = await t.call('project:exportFile', { projectId: project.id });
+  assert.ok(bad.ok && /1 capítulo/.test(bad.warnings[0]));
 });
 test('importData/exportData (Android): mismos bytes por base64, sin diálogos ni rutas', async () => {
   const a = make(); const orig = await projectWithEverything(a);
