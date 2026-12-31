@@ -1,3 +1,14 @@
+# Diseño nuevo
+
+- **Mismo estilo, más limpio**: negro, grises y amarillo, logo y rótulos de píxeles, cubos de alambre. La sección abierta se marca en gris con el icono amarillo; el amarillo queda para la acción principal y lo elegido.
+- **Inicio**: el proyecto reciente arriba y todos los proyectos en una lista con género, capítulos, palabras y última edición.
+- **Icono y color de cada historia**: 24 iconos y 8 colores (Cambiar icono). Sin elegir, el icono depende del género. Viajan dentro del `.grafema`.
+- **Configuración** (antes Ajustes): botón al pie del menú y secciones Apariencia (tema claro, oscuro o del sistema), Escritura, Corrector, Respaldo, Autor, Datos y privacidad y Acerca de.
+- **Biblia**: una sola lista agrupada por tipo; elegir un tipo deja abierto solo ese.
+- **Mapa de ideas**: tarjetas sobrias y, al elegir un nodo, sus conexiones en amarillo.
+
+---
+
 # Páginas, notas al pie y Word
 
 - **Hojas reales en el editor**: el texto se reparte en hojas separadas con sus márgenes, igual que en el PDF. Evita líneas sueltas y no deja un título solo al final de la hoja. El título del capítulo se escribe en la propia hoja y la barra de estado dice «Página X de Y».
@@ -18,7 +29,7 @@
 
 - **Historial** (sección nueva): versiones automáticas de cada capítulo mientras escribes (como mucho una cada 10 minutos, y siempre que se borre de golpe más del 20 % del texto) y versiones guardadas a mano. Compara con el texto actual y recupera; lo que había también se guarda. Limpieza: todo en 24 horas, una por día durante un mes y luego una por semana. Las guardadas a mano no se borran.
 - **Papelera** de capítulos (en Historial) y de proyectos (al pie de Inicio): 30 días para recuperarlos.
-- **Respaldo automático** (Ajustes): copia `.grafema` de cada proyecto que cambió en la carpeta que elijas, al abrir y cada 30 minutos. Conserva los últimos 7 días con cambios.
+- **Respaldo automático** (Configuración): copia `.grafema` de cada proyecto que cambió en la carpeta que elijas, al abrir y cada 30 minutos. Conserva los últimos 7 días con cambios.
 - El historial y la papelera se quedan en el equipo: no viajan dentro del `.grafema`.
 
 ---

@@ -1,4 +1,4 @@
-/* Grafema — Inicio: proyectos, proyecto reciente y estadísticas. */
+/* Grafema — Inicio: proyectos, proyecto reciente y lista de historias. */
 (function () {
   'use strict';
   const G = window.G;
@@ -60,7 +60,6 @@
 
   G.views.home = async function homeView(container) {
     let projects = (await G.call('project:list')).projects;
-    const user = G.state.user || {};
 
     async function reload() { projects = (await G.call('project:list')).projects; render(); }
     async function createProject() {
@@ -69,6 +68,10 @@
     }
     async function editProject(p) {
       const r = await projectDialog(p);
+      if (r) { if (G.state.project && G.state.project.id === r.id) { G.state.project = r; G.refreshShell(); } await reload(); }
+    }
+    async function changeIcon(p) {
+      const r = await G.storyIconDialog(p);
       if (r) { if (G.state.project && G.state.project.id === r.id) { G.state.project = r; G.refreshShell(); } await reload(); }
     }
     async function deleteProject(p) {
@@ -89,71 +92,62 @@
       { label: 'Guardar copia (.grafema)', icon: 'save', onClick: () => G.saveProjectFile(p.id) },
       { separator: true },
       { label: 'Editar datos', icon: 'edit', onClick: () => editProject(p) },
+      { label: 'Cambiar icono', icon: 'image', onClick: () => changeIcon(p) },
       { label: 'Eliminar', icon: 'trash', danger: true, onClick: () => deleteProject(p) },
     ], { align: 'right' });
 
-    const cover = (p) => { const d = h('div', { class: 'cover' }); d.innerHTML = G.art.cover(p.id); d.appendChild(h('div', { class: 'cover-ini' }, G.px((p.name.trim().charAt(0) || 'G'), 5))); return d; };
-    const row = (icon, label, value) => h('div', { class: 'meta-row' }, G.icon(icon, 16), h('span', { class: 'meta-k' }, label + ':'), h('span', { class: 'meta-v' }, value));
     const svgBox = (cls, svg) => { const d = h('div', { class: cls, 'aria-hidden': 'true' }); d.innerHTML = svg; return d; };
 
+    const plural = (n, one, many) => G.fmt(n) + ' ' + (n === 1 ? one : many);
     function render() {
       G.clear(container);
       container.className = 'home scroll';
-      const first = (user.name || '').split(' ')[0];
-      const totalWords = projects.reduce((n, p) => n + p.words, 0);
-
-      container.appendChild(h('section', { class: 'hero dotted-b' },
-        h('div', { class: 'hero-text' },
-          h('p', { class: 'muted' }, first ? `Hola, ${first}.` : 'Hola.'),
-          h('h1', { class: 'hero-h', 'aria-label': 'Tus historias' }, G.px('TUS', 5), G.px('HISTORIAS', 5)),
-          h('p', { class: 'muted hero-p' }, 'Manuscrito, biblia de la historia y mapa de ideas, todo en tu computadora.'),
-          h('div', { class: 'row gap-12 wrap' },
-            h('button', { class: 'btn primary', type: 'button', onclick: createProject }, G.icon('plus', 16), 'Nuevo proyecto'),
-            h('button', { class: 'btn', type: 'button', onclick: G.openProjectFile, title: 'También puedes arrastrar el archivo a esta ventana' }, G.icon('folder', 16), 'Abrir archivo .grafema'),
-            projects.length ? h('button', { class: 'btn upper', type: 'button', onclick: () => G.openProject(projects[0].id, 'editor') }, 'Continuar escribiendo', G.icon('arrowUR', 14)) : null)),
-        svgBox('hero-art', G.art.hero('home'))));
+      const first = ((G.state.user && G.state.user.name) || '').split(' ')[0];
+      container.appendChild(h('header', { class: 'hm-top' },
+        h('div', { class: 'col gap-12' }, h('p', { class: 'muted' }, first ? `Hola, ${first}.` : 'Hola.'), h('h1', { class: 'hm-title', 'aria-label': 'Tus historias' }, G.px('TUS HISTORIAS', 4))),
+        h('div', { class: 'row wrap' },
+          h('button', { class: 'btn', type: 'button', onclick: G.openProjectFile, title: 'También puedes arrastrar el archivo a esta ventana' }, G.icon('folder', 16), 'Abrir archivo .grafema'),
+          h('button', { class: 'btn primary', type: 'button', onclick: createProject }, G.icon('plus', 16), 'Nuevo proyecto'))));
 
       if (!projects.length) {
-        container.appendChild(h('section', { class: 'empty-home dotted-b' },
+        container.appendChild(h('section', { class: 'empty-home' },
           h('div', { class: 'empty' }, svgBox('cube-mini', G.art.cubeMini(96)), h('div', { class: 't-sub' }, 'Aún no tienes proyectos'),
             h('p', { style: { maxWidth: '420px' } }, 'Crea tu primer proyecto para empezar a escribir. Cada proyecto tiene sus capítulos, su biblia de personajes y lugares, y su mapa de ideas.'),
             h('button', { class: 'btn primary', type: 'button', onclick: createProject }, G.icon('plus', 16), 'Crear mi primer proyecto'))));
       } else {
         const r = projects[0];
-        container.appendChild(h('section', { class: 'recent dotted-b', 'aria-label': 'Proyecto reciente' },
-          h('div', { class: 'vlabel', 'aria-hidden': 'true' }, 'PROYECTO RECIENTE'),
-          cover(r),
+        container.appendChild(h('section', { class: 'recent', 'aria-label': 'Proyecto reciente' },
+          G.storyTile(r, 'cover'),
           h('div', { class: 'recent-info' },
-            h('h2', { class: 'recent-name' }, r.name), h('div', { class: 'underline' }),
-            h('div', { class: 'meta' },
-              row('tag', 'Género', r.genre || 'Sin definir'), row('doc', 'Capítulos', G.fmt(r.chapters)), row('edit', 'Palabras', G.fmt(r.words)), row('clock', 'Último cambio', G.fmtDate(r.updated)),
-              r.description ? row('note', 'Sobre la historia', r.description) : null),
-            h('div', { class: 'row gap-16 wrap', style: { marginTop: '20px' } },
-              h('button', { class: 'btn primary', type: 'button', onclick: () => G.openProject(r.id, 'editor') }, 'Continuar escribiendo', G.icon('arrowUR', 14)),
-              h('button', { class: 'link caps', type: 'button', onclick: () => G.openProject(r.id, 'bible') }, 'Abrir biblia'),
-              h('button', { class: 'link caps', type: 'button', onclick: () => G.openProject(r.id, 'map') }, 'Mapa de ideas'),
-              h('button', { class: 'link caps', type: 'button', onclick: () => G.saveProjectFile(r.id) }, 'Guardar copia'))),
-          svgBox('recent-deco', G.art.cubeMini(180))));
+            h('p', { class: 'muted' }, 'Proyecto reciente'),
+            h('h2', { class: 'recent-name' }, r.name),
+            h('p', { class: 'muted' }, [r.genre, plural(r.chapters, 'capítulo', 'capítulos'), plural(r.words, 'palabra', 'palabras')].filter(Boolean).join(', ')),
+            h('p', { class: 'muted' }, 'Último cambio: ' + G.fmtDate(r.updated)),
+            r.description ? h('p', { class: 'recent-desc' }, r.description) : null,
+            h('div', { class: 'row wrap recent-act' },
+              h('button', { class: 'btn primary', type: 'button', onclick: () => G.openProject(r.id, 'editor') }, 'Continuar escribiendo'),
+              h('button', { class: 'btn', type: 'button', onclick: () => G.openProject(r.id, 'bible') }, 'Abrir biblia'),
+              h('button', { class: 'btn', type: 'button', onclick: () => G.openProject(r.id, 'map') }, 'Mapa de ideas'),
+              h('button', { class: 'btn', type: 'button', onclick: () => G.saveProjectFile(r.id) }, 'Guardar copia'),
+              h('button', { class: 'btn', type: 'button', onclick: () => changeIcon(r) }, 'Cambiar icono'))),
+          svgBox('hero-art', G.art.hero('home'))));
 
-        const grid = h('div', { class: 'proj-grid' }, projects.map((p) => {
-          const menuBtn = h('button', { class: 'ibtn sm', type: 'button', 'aria-label': 'Más acciones de ' + p.name, onclick: (e) => { e.stopPropagation(); openMenu(menuBtn, p); } }, G.icon('more', 16));
-          return h('article', { class: 'proj-card', tabindex: '0', role: 'button', 'aria-label': 'Abrir ' + p.name, onclick: () => G.openProject(p.id, 'editor'), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) G.openProject(p.id, 'editor'); } },
-            h('div', { class: 'row' }, h('h3', { class: 'proj-name ellip grow' }, p.name), menuBtn),
-            h('div', { class: 'row wrap' }, p.genre ? h('span', { class: 'badge' }, p.genre) : null, h('span', { class: 'dim' }, p.author)),
-            h('div', { class: 'proj-stats' }, h('span', {}, G.fmt(p.words) + ' palabras'), h('span', {}, p.chapters + ' cap.'), h('span', {}, p.profiles + ' perfiles')),
-            h('div', { class: 'dim' }, 'Editado ' + G.fmtDate(p.updated)));
-        }));
-        container.appendChild(h('section', { class: 'projects dotted-b' },
-          h('div', { class: 'row', style: { marginBottom: '16px' } }, h('h2', { class: 't-sub grow' }, 'Todos los proyectos'), h('button', { class: 'btn', type: 'button', onclick: createProject }, G.icon('plus', 16), 'Nuevo proyecto')), grid));
+        const sum = (k) => projects.reduce((n, p) => n + p[k], 0);
+        container.appendChild(h('section', { class: 'projects' },
+          h('div', { class: 'projects-h' }, h('h2', { class: 't-sub' }, 'Todos los proyectos'),
+            h('p', { class: 'muted' }, [plural(projects.length, 'proyecto', 'proyectos'), plural(sum('chapters'), 'capítulo', 'capítulos'), plural(sum('words'), 'palabra', 'palabras'), plural(sum('profiles'), 'perfil', 'perfiles')].join(', '))),
+          h('div', { class: 'proj-cols', 'aria-hidden': 'true' }, ['', 'Nombre', 'Género', 'Capítulos', 'Palabras', 'Editado', ''].map((x) => h('span', {}, x))),
+          h('div', { class: 'proj-grid' }, projects.map((p) => {
+            const menuBtn = h('button', { class: 'ibtn', type: 'button', 'aria-label': 'Más acciones de ' + p.name, onclick: (e) => { e.stopPropagation(); openMenu(menuBtn, p); } }, G.icon('more', 18));
+            return h('article', { class: 'proj-card', tabindex: '0', role: 'button', 'aria-label': 'Abrir ' + p.name, onclick: () => G.openProject(p.id, 'editor'), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) G.openProject(p.id, 'editor'); } },
+              G.storyTile(p), h('div', { class: 'pc-name' }, h('h3', { class: 'proj-name ellip' }, p.name), h('span', { class: 'dim ellip' }, p.author)),
+              h('span', { class: 'ellip' }, p.genre || 'Sin género'), h('span', { class: 'pc-n' }, G.fmt(p.chapters)), h('span', { class: 'pc-n' }, G.fmt(p.words)), h('span', { class: 'pc-n pc-d' }, G.fmtDate(p.updated)), menuBtn);
+          }))));
       }
-
-      const stat = (n, label) => h('div', { class: 'stat' }, G.px(G.fmt(n), 4), h('div', { class: 'stat-l' }, label));
-      container.appendChild(h('section', { class: 'stats dotted-b', 'aria-label': 'Resumen' },
-        stat(projects.length, 'proyectos'), stat(totalWords, 'palabras escritas'), stat(projects.reduce((n, p) => n + p.chapters, 0), 'capítulos'), stat(projects.reduce((n, p) => n + p.profiles, 0), 'perfiles en la biblia')));
       container.appendChild(h('footer', { class: 'foot' },
         h('span', {}, '© Petricorp · Grafema'), h('span', {}, 'Tus datos se guardan solo en este equipo'),
         h('button', { class: 'link', type: 'button', onclick: () => G.projectTrash(reload) }, 'Papelera'),
-        h('button', { class: 'link', type: 'button', onclick: () => G.go('settings') }, 'Ajustes y privacidad')));
+        h('button', { class: 'link', type: 'button', onclick: () => G.go('settings', { cat: 'Datos y privacidad' }) }, 'Configuración y privacidad')));
     }
     render();
     return { destroy() {} };

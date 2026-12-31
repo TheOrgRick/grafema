@@ -7,7 +7,7 @@
   const NAV = [
     { id: 'home', label: 'Inicio', icon: 'home' },
     { id: 'editor', label: 'Manuscrito', icon: 'doc', project: true },
-    { id: 'bible', label: 'Biblia del proyecto', icon: 'book', project: true },
+    { id: 'bible', label: 'Biblia', icon: 'book', project: true },
     { id: 'map', label: 'Mapa de ideas', icon: 'network', project: true },
     { id: 'history', label: 'Historial', icon: 'clock', project: true },
     { id: 'export', label: 'Exportar', icon: 'export', project: true },
@@ -56,13 +56,11 @@
   }
 
   function buildShell() {
-    const crumb = h('div', { class: 'crumb', hidden: true }, h('span', { class: 'ellip', id: 'crumb-text' }));
-    const titlebar = h('div', { class: 'titlebar' }, h('div', { class: 'titlebar-inner' },
-      h('div', { class: 'brand' }, G.logo(22), G.px('GRAFEMA', 2)), crumb));
+    const titlebar = h('div', { class: 'titlebar' }, h('div', { class: 'titlebar-inner' }, h('div', { class: 'brand' }, G.logo(22), G.px('GRAFEMA', 2))));
     const nav = h('nav', { class: 'nav', 'aria-label': 'Navegación principal' });
     const view = h('main', { class: 'view', id: 'view' });
     const wrap = h('div', { class: 'shell' }, h('div', { class: 'nav-pad' }), nav, view);
-    shell = { titlebar, nav, view, crumb };
+    shell = { nav, view };
     G.root.appendChild(h('div', { class: 'app' }, titlebar, wrap));
     renderNav();
   }
@@ -72,11 +70,6 @@
     const collapsed = !!c.navCollapsed || G.root.classList.contains('bp-sm');
     shell.nav.classList.toggle('collapsed', collapsed);
     G.clear(shell.nav);
-    shell.nav.appendChild(h('button', {
-      class: 'nav-item', type: 'button', 'aria-label': 'Mostrar u ocultar el panel de navegación', title: 'Mostrar u ocultar el panel',
-      'aria-expanded': String(!collapsed),
-      onclick: async () => { const next = !shell.nav.classList.contains('collapsed'); if (!G.root.classList.contains('bp-sm')) await G.setConfig({ navCollapsed: next }); shell.nav.classList.toggle('collapsed', next); },
-    }, G.icon('menu', 20), h('span', { class: 'nav-label' }, 'Navegación')));
     for (const n of NAV) {
       const disabled = n.project && !G.state.project;
       shell.nav.appendChild(h('button', {
@@ -86,16 +79,16 @@
       }, G.icon(n.icon, 20), h('span', { class: 'nav-label' }, n.label)));
     }
     shell.nav.appendChild(h('div', { class: 'nav-sep' }));
-    shell.nav.appendChild(h('button', { class: 'nav-item' + (G.state.view === 'settings' ? ' active' : ''), type: 'button', 'data-nav': 'settings', title: 'Ajustes', onclick: () => G.go('settings') }, G.icon('sliders', 20), h('span', { class: 'nav-label' }, 'Ajustes')));
-    syncCrumb();
+    shell.nav.appendChild(h('button', { class: 'nav-item' + (G.state.view === 'settings' ? ' active' : ''), type: 'button', 'data-nav': 'settings', title: 'Configuración', 'aria-current': G.state.view === 'settings' ? 'page' : null, onclick: () => G.go('settings') }, G.icon('gear', 20), h('span', { class: 'nav-label' }, 'Configuración')));
+    shell.nav.appendChild(h('button', {
+      class: 'nav-item', type: 'button', 'aria-label': 'Mostrar u ocultar el panel de navegación', title: 'Mostrar u ocultar el panel',
+      'aria-expanded': String(!collapsed),
+      onclick: async () => { const next = !shell.nav.classList.contains('collapsed'); if (!G.root.classList.contains('bp-sm')) await G.setConfig({ navCollapsed: next }); shell.nav.classList.toggle('collapsed', next); },
+    }, G.icon('menu', 20), h('span', { class: 'nav-label' }, 'Contraer menú')));
+    const p = G.state.project;
+    if (p) shell.nav.appendChild(h('div', { class: 'nav-proj', title: p.name }, G.storyTile(p, 'mini'), h('span', { class: 'nav-label ellip' }, p.name)));
   }
   function syncNav() { if (shell) renderNav(); }
-  function syncCrumb() {
-    if (!shell) return;
-    const p = G.state.project;
-    shell.crumb.hidden = !p;
-    if (p) G.$('#crumb-text', shell.crumb).textContent = p.name;
-  }
   G.refreshShell = () => { syncNav(); };
 
   // ---------- Navegación ----------
@@ -137,14 +130,13 @@
   G.openProject = async function openProject(id, view) {
     const r = await G.call('project:load', { id });
     G.state.project = r.project;
-    syncCrumb();
     await G.go(view || 'editor');
   };
-  G.closeProject = async function closeProject() { G.state.project = null; syncCrumb(); await G.go('home'); };
+  G.closeProject = async function closeProject() { G.state.project = null; await G.go('home'); };
   G.updateProject = async function updateProject(patch) {
     const r = await G.call('project:update', { id: G.state.project.id, patch });
     G.state.project = r.project;
-    syncCrumb();
+    syncNav();
     return r.project;
   };
 
@@ -156,7 +148,7 @@
     G.fontsPromise = G.call('fonts:list').then((r) => { G.state.fonts = r.fonts; return r.fonts; }).catch(() => { G.state.fonts = []; return []; });
     await G.go('home');
   }
-  // Cambiar el nombre del autor (desde Ajustes).
+  // Cambiar el nombre del autor (desde Configuración).
   G.setAuthor = async function setAuthor(name) {
     const r = await G.call('author:set', { name });
     G.state.config = r.config; G.state.user = { name: r.author };
@@ -173,7 +165,7 @@
       G.applyTheme();
       if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (G.state.config.theme === 'system') G.applyTheme(); });
       window.grafema.on('app:request-flush', async () => { try { await G.flushAll(); } finally { try { await window.grafema.invoke('app:flushed'); } catch (_) { /* noop */ } } });
-      window.grafema.on('backup:error', (msg) => G.toast('Respaldo automático: ' + msg, { kind: 'err', action: { label: 'Ajustes', fn: () => G.go('settings') } }));
+      window.grafema.on('backup:error', (msg) => G.toast('Respaldo automático: ' + msg, { kind: 'err', action: { label: 'Configuración', fn: () => G.go('settings', { cat: 'Respaldo' }) } }));
       window.grafema.on('spell:status', (d) => { G.state.spell = d; document.dispatchEvent(new CustomEvent('g:spell')); });
       if (G.state.config.author) await enterApp(); else await showWelcome();
       // Proyecto .grafema abierto con doble clic: se importó al arrancar o llega con la aplicación ya abierta.
