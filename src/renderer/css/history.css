@@ -1,0 +1,19 @@
+/* Grafema — Historial y papelera. */
+.hs { --ins: #1B7F3B; --del: #C62828; height: 100%; display: flex; min-height: 0; }
+:root[data-theme='dark'] .hs { --ins: #5BD68A; --del: #FF8A80; }
+.hs-ch, .hs-ver { flex: none; width: 230px; display: flex; flex-direction: column; min-height: 0; border-right: 1px dotted var(--line); }
+.hs-ver { width: 280px; } .hs-ver[hidden] { display: none; }
+.hs-list { flex: 1; min-height: 0; padding: 8px; display: flex; flex-direction: column; gap: 2px; }
+.hs-list > * { flex: none; }
+.hs-bin { margin-top: 8px; }
+.hs-item { display: flex; flex-direction: column; gap: 2px; padding: 9px 12px; border: 1px solid transparent; border-radius: var(--r); background: none; color: var(--text); text-align: left; cursor: pointer; }
+.hs-item:hover { background: var(--surface); } .hs-item.active { background: var(--accent-soft); border-color: var(--accent-line); }
+.hs-pre { flex: 1; min-width: 0; }
+.hs-page { max-width: 760px; margin: 0 auto; padding: 24px 32px 48px; display: flex; flex-direction: column; gap: 12px; }
+.hs-text { font: 16px/1.7 Georgia, 'Times New Roman', serif; overflow-wrap: anywhere; } .hs-text p { margin: 0 0 .8em; min-height: 1em; white-space: pre-wrap; }
+.hs-text ins { color: var(--ins); text-underline-offset: 3px; background: color-mix(in srgb, var(--ins) 12%, transparent); }
+.hs-text del { color: var(--del); background: color-mix(in srgb, var(--del) 10%, transparent); }
+.hs-trash { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--r); background: var(--surface); }
+.bp-sm .hs-ch { width: 170px; } .bp-sm .hs-ver { width: 210px; } .bp-sm .hs-page { padding: 16px; }
+.android .hs { flex-direction: column; } .android .hs-ch, .android .hs-ver { width: auto; max-height: 28%; border-right: 0; border-bottom: 1px dotted var(--line); }
+.hs-when { min-width: 220px; }

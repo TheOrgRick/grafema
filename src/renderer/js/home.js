@@ -87,12 +87,12 @@
       if (r) { if (G.state.project && G.state.project.id === r.id) { G.state.project = r; G.refreshShell(); } await reload(); }
     }
     async function deleteProject(p) {
-      const ok = await G.confirm({ title: 'Eliminar «' + p.name + '»', message: `Se eliminarán sus ${p.chapters} capítulo(s), la biblia y el mapa de ideas. Esta acción no se puede deshacer. Si quieres conservar el texto, primero expórtalo ${G.isAndroid ? 'como .grafema' : 'a .docx'}.`, confirmLabel: 'Eliminar proyecto', danger: true });
+      const ok = await G.confirm({ title: 'Eliminar «' + p.name + '»', message: `Se eliminarán sus ${p.chapters} capítulo(s), la biblia y el mapa de ideas. Podrás recuperarlo desde la papelera durante 30 días.`, confirmLabel: 'Eliminar proyecto', danger: true });
       if (!ok) return;
       try {
         await G.call('project:delete', { id: p.id });
         if (G.state.project && G.state.project.id === p.id) { G.state.project = null; G.refreshShell(); }
-        G.toast('Proyecto eliminado.', { kind: 'ok' });
+        G.toast('Proyecto en la papelera.', { kind: 'ok', ms: 8000, action: { label: 'Deshacer', fn: async () => { try { await G.call('trash:restoreProject', { id: p.id }); if (G.state.view === 'home') await reload(); } catch (e) { G.toast(e.message, { kind: 'err' }); } } } });
         await reload();
       } catch (e) { G.toast(e.message, { kind: 'err' }); }
     }
@@ -166,6 +166,7 @@
         stat(projects.length, 'proyectos'), stat(totalWords, 'palabras escritas'), stat(projects.reduce((n, p) => n + p.chapters, 0), 'capítulos'), stat(projects.reduce((n, p) => n + p.profiles, 0), 'perfiles en la biblia')));
       container.appendChild(h('footer', { class: 'foot' },
         h('span', {}, '© Petricorp · Grafema'), h('span', {}, 'Tus datos se guardan solo en ' + (G.isAndroid ? 'este teléfono' : 'este equipo')),
+        h('button', { class: 'link', type: 'button', onclick: () => G.projectTrash(reload) }, 'Papelera'),
         h('button', { class: 'link', type: 'button', onclick: () => G.go('settings') }, 'Ajustes y privacidad')));
     }
     render();
