@@ -31,7 +31,7 @@
 
     const clear = () => { hits = []; if (HL) CSS.highlights.delete('g-bible'); };
     function scan() {
-      clearTimeout(timer); clear(); if (!find || !on() || dead) return;
+      clearTimeout(timer); clear(); if (!find || !on() || dead || !ctx.getEd()) return; // la biblia puede llegar antes que el capítulo
       const { str, map } = ctx.flatten();
       for (const x of find(str)) { const a = ctx.locate(map, x.i, false), b = ctx.locate(map, x.i + x.len, true); if (!a || !b) continue; const r = document.createRange(); r.setStart(a.node, a.offset); r.setEnd(b.node, b.offset); hits.push({ id: x.id, r }); }
       if (HL && hits.length) CSS.highlights.set('g-bible', new Highlight(...hits.map((x) => x.r)));
