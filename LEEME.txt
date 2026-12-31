@@ -20,7 +20,7 @@ PRIMER USO
 ----------
 Grafema solo pide el NOMBRE DEL AUTOR. No hay cuentas, correos ni contrasenas.
 Ese nombre aparece como autor en los PDF y en los documentos .docx.
-Se puede cambiar en  Ajustes > Autor.
+Se puede cambiar en  Configuracion > Autor.
 
 QUE INCLUYE
 -----------
@@ -38,7 +38,7 @@ QUE INCLUYE
   encabezado opcionales) y manuscrito completo en .docx.
 * Corrector ortografico (espanol e ingles y otros idiomas).
 * Tema oscuro/claro/sistema, efecto Mica o Acrilico en Windows 11, y tamano de
-  la interfaz configurable (ancho x alto en pixeles) en Ajustes.
+  la interfaz configurable (ancho x alto en pixeles) en Configuracion.
 
 NOVEDADES DE LA VERSION 1.2
 ---------------------------
@@ -70,14 +70,14 @@ NOVEDADES DE LA VERSION 1.1
   se acepta o rechaza cambio por cambio o todos a la vez. Compatible con Word.
 * Modo enfoque (Ctrl+Mayus+F) y modo lectura (Ctrl+Mayus+L).
 * Buscar y reemplazar con expresiones regulares y "palabra completa".
-* Animaciones suaves, con interruptor en Ajustes > Apariencia > Animaciones
+* Animaciones suaves, con interruptor en Configuracion > Apariencia > Animaciones
   para desactivarlas si notas lentitud.
 
 DONDE SE GUARDA TODO
 --------------------
 Solo en tu computadora:  %APPDATA%\Grafema\datos
-(Ajustes > Datos y privacidad > Abrir carpeta de datos).
-Para copias de seguridad automaticas: Ajustes > Respaldo automatico.
+(Configuracion > Datos y privacidad > Abrir carpeta de datos).
+Para copias de seguridad automaticas: Configuracion > Respaldo automatico.
 Nada se sube a la nube.
 La unica conexion a internet es la descarga, una sola vez, de los diccionarios
 del corrector; despues funciona sin conexion.

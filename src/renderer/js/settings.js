@@ -1,12 +1,14 @@
-/* Grafema — Ajustes y Cuenta. */
+/* Grafema — Configuración. */
 (function () {
   'use strict';
   const G = window.G;
   const h = G.h;
   const LANGS = [['es-MX', 'Español (México)'], ['es-ES', 'Español (España)'], ['es-419', 'Español (Latinoamérica)'], ['en-US', 'Inglés (EE. UU.)'], ['en-GB', 'Inglés (Reino Unido)'], ['fr', 'Francés'], ['pt-BR', 'Portugués (Brasil)'], ['it', 'Italiano'], ['de', 'Alemán']];
-  const section = (title, desc, ...body) => h('section', { class: 'st-sec dotted-b' }, h('div', { class: 'st-side' }, h('h2', { class: 'strong' }, title), desc ? h('p', { class: 'hint' }, desc) : null), h('div', { class: 'st-body col gap-16' }, ...body));
+  let lastCat = 'Apariencia';
+  // Fila: qué se ajusta a la izquierda y el control a la derecha.
+  const row = (title, hint, ctl) => h('div', { class: 'st-row' }, h('div', { class: 'st-txt' }, h('h3', { class: 'strong' }, title), hint ? h('p', { class: 'muted' }, hint) : null), h('div', { class: 'st-ctl' }, ctl));
 
-  G.views.settings = async function settingsView(container) {
+  G.views.settings = async function settingsView(container, params) {
     const cfg = G.state.config;
     let info = G.state.info || {};
     try { info = await G.call('app:info'); G.state.info = info; } catch (_) { /* noop */ }
@@ -86,26 +88,40 @@
     const bkPick = h('button', { class: 'btn primary', type: 'button', onclick: bkRun('backup:choose') }), bkNow = h('button', { class: 'btn', type: 'button', onclick: bkRun('backup:now') }, 'Respaldar ahora'), bkOff = h('button', { class: 'btn ghost', type: 'button', onclick: bkRun('backup:off') }, 'Desactivar');
     drawBackup(await G.call('backup:status'));
 
-    container.className = 'st scroll';
-    container.append(...[
-      h('div', { class: 'st-head' }, h('h1', { class: 't-title' }, 'Ajustes'), h('p', { class: 'muted' }, 'Personaliza Grafema a tu gusto. Todo se guarda en este equipo.')),
-      section('Autor', 'Es el único dato personal que pide Grafema. No hay cuentas ni contraseñas.', fAuthor.el, h('div', {}, authorBtn)),
-      section('Apariencia', 'El material Mica o Acrílico da el efecto translúcido de Windows 11.', G.field('Tema', theme).el, G.field('Material de la ventana', mat, { hint: matOk ? 'Se aplica a la barra superior y al panel lateral.' : 'No disponible: requiere Windows 11. Se usa un fondo sólido.' }).el, G.field('Color del papel en el editor', paper).el, G.field('Animaciones', anim.el, { hint: 'Transiciones suaves al cambiar de sección y al abrir paneles. Desactívalas si notas lentitud: la app se vuelve más ligera. También se apagan solas si Windows tiene desactivados los efectos de animación.' }).el),
-      section('Tamaño de la interfaz', 'La aplicación se adapta a las medidas que elijas. Si el contenido no cabe, aparecen barras de desplazamiento.',
-        h('div', { class: 'grid2' }, fW.el, fH.el), sizeNow,
-        h('div', { class: 'row wrap' }, h('button', { class: 'btn primary', type: 'button', onclick: () => applySize(parseInt(wIn.value, 10), parseInt(hIn.value, 10)) }, 'Aplicar tamaño'),
-          [[1280, 800], [1024, 700], [1600, 900]].map(([w, hh]) => h('button', { class: 'btn ghost', type: 'button', onclick: () => applySize(w, hh) }, `${w} × ${hh}`)),
-          h('button', { class: 'btn ghost', type: 'button', onclick: () => applySize(1280, 800) }, 'Restablecer'))),
-      section('Texto para proyectos nuevos', 'Fuente, tamaño e interlineado con los que empieza cada manuscrito. Se cambian por proyecto en Manuscrito › Página.',
-        G.field('Fuente (tipos instalados en tu equipo)', font).el, h('div', { class: 'grid2' }, G.field('Tamaño (pt)', fsize).el, G.field('Interlineado', lh).el)),
-      section('Corrector ortográfico', 'Subraya las palabras mal escritas y sugiere correcciones con clic derecho. También puedes agregar palabras a tu diccionario.', langBox, spellMsg),
-      section('Respaldo automático', 'Guarda una copia .grafema de cada proyecto que cambió, al abrir la aplicación y cada 30 minutos. Conserva los últimos 7 días con cambios.', bkDir, h('div', { class: 'row wrap' }, bkPick, bkNow, bkOff), bkText),
-      section('Datos y privacidad', 'Nada se sube a la nube: tu cuenta, tus proyectos y tu biblia viven solo en esta computadora.',
-        h('div', { class: 'field' }, h('label', {}, 'Carpeta de datos'), h('code', { class: 'path' }, info.dataDir || '—')),
-        h('div', { class: 'row wrap' }, h('button', { class: 'btn', type: 'button', onclick: () => G.call('shell:openData').catch((e) => G.toast(e.message, { kind: 'err' })) }, G.icon('folder', 16), 'Abrir carpeta de datos')),
-      ),
-      section('Acerca de', null, h('div', { class: 'row gap-16' }, G.logo(48), h('div', { class: 'col' }, h('div', { class: 'strong' }, 'Grafema ' + (info.version || '1.2.0')), h('div', { class: 'muted' }, 'by Petricorp · Escritorio para escritores')))),
-      h('div', { style: { height: '32px' } })].filter(Boolean));
+    font.setAttribute('aria-label', 'Fuente'); lh.setAttribute('aria-label', 'Interlineado');
+    const btns = (...b) => h('div', { class: 'row wrap' }, b);
+    const cats = {
+      'Apariencia': ['Cómo se ve Grafema en este equipo.', [
+        row('Tema', 'Colores de toda la aplicación.', theme),
+        row('Papel del manuscrito', 'Color de la hoja donde escribes.', paper),
+        row('Material de la ventana', matOk ? 'Efecto translúcido de Windows 11 en la barra superior y el menú.' : 'No disponible: requiere Windows 11. Se usa un fondo sólido.', mat),
+        row('Animaciones', 'Desactívalas si notas lentitud. También se apagan si Windows tiene desactivados sus efectos.', anim.el),
+        row('Tamaño de la interfaz', 'Medidas de la ventana. Si el contenido no cabe, aparecen barras de desplazamiento.', h('div', { class: 'col gap-12' },
+          h('div', { class: 'grid2' }, fW.el, fH.el), sizeNow,
+          btns(h('button', { class: 'btn', type: 'button', onclick: () => applySize(parseInt(wIn.value, 10), parseInt(hIn.value, 10)) }, 'Aplicar tamaño'),
+            [[1280, 800], [1600, 900], [1920, 1080]].map(([w, hh]) => h('button', { class: 'btn ghost', type: 'button', onclick: () => applySize(w, hh) }, `${w} × ${hh}`)))))]],
+      'Escritura': ['Texto con el que empieza cada manuscrito nuevo. En cada proyecto se cambia en Manuscrito › Página.', [
+        row('Fuente', 'Tipos instalados en tu equipo.', font), row('Tamaño', 'En puntos.', fsize), row('Interlineado', 'Espacio entre renglones.', lh)]],
+      'Corrector': ['Subraya las palabras mal escritas y sugiere correcciones con clic derecho. También puedes agregar palabras a tu diccionario.', [langBox, spellMsg]],
+      'Respaldo': ['Guarda una copia .grafema de cada proyecto que cambió, al abrir la aplicación y cada 30 minutos. Conserva los últimos 7 días con cambios.', [
+        row('Carpeta de respaldo', bkText, h('div', { class: 'col gap-12' }, bkDir, btns(bkPick, bkNow, bkOff)))]],
+      'Autor': ['Es el único dato personal que pide Grafema. No hay cuentas ni contraseñas.', [h('div', { class: 'st-form' }, fAuthor.el, h('div', {}, authorBtn))]],
+      'Datos y privacidad': ['Nada se sube a la nube: tus proyectos y tu biblia viven solo en esta computadora.', [
+        row('Carpeta de datos', 'Aquí se guarda todo lo que escribes.', h('div', { class: 'col gap-12' }, h('code', { class: 'path' }, info.dataDir || '—'),
+          btns(h('button', { class: 'btn', type: 'button', onclick: () => G.call('shell:openData').catch((e) => G.toast(e.message, { kind: 'err' })) }, G.icon('folder', 16), 'Abrir carpeta de datos'))))]],
+      'Acerca de': ['Escritorio para escritores.', [h('div', { class: 'row gap-16 st-form' }, G.logo(48), h('div', { class: 'col' }, h('div', { class: 'strong' }, 'Grafema ' + (info.version || '1.2.0')), h('div', { class: 'muted' }, 'by Petricorp')))]],
+    };
+    const panel = h('div', { class: 'st-panel scroll' });
+    const menu = h('div', { class: 'st-cats' }, Object.keys(cats).map((c) => h('button', { class: 'st-cat', type: 'button', 'data-cat': c, onclick: () => show(c) }, c)));
+    function show(c) {
+      lastCat = c;
+      for (const b of menu.children) { const on = b.dataset.cat === c; b.classList.toggle('active', on); b.setAttribute('aria-current', String(on)); }
+      G.clear(panel).append(h('header', { class: 'st-head' }, h('h2', { class: 't-title' }, c), h('p', { class: 'muted' }, cats[c][0])), ...cats[c][1]);
+      panel.scrollTop = 0;
+    }
+    show(params && cats[params.cat] ? params.cat : lastCat);
+    container.className = 'st';
+    container.append(h('aside', { class: 'st-side', 'aria-label': 'Secciones de configuración' }, h('h1', {}, 'Configuración'), menu), panel);
     return { destroy() { document.removeEventListener('g:config', syncNow); } };
   };
 
