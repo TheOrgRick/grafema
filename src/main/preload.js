@@ -6,7 +6,7 @@ const INVOKE = [
   'app:info', 'app:flushed', 'config:get', 'config:set', 'fonts:list', 'shell:openData', 'shell:showExport',
   'author:set',
   'project:list', 'project:create', 'project:load', 'project:update', 'project:delete',
-  'project:exportFile', 'project:importFile', 'project:importCopy', 'project:exportData', 'project:importData',
+  'project:exportFile', 'project:importFile', 'project:importCopy',
   'chapter:create', 'chapter:read', 'chapter:write', 'chapter:rename', 'chapter:delete', 'chapter:reorder', 'chapter:importDocx', 'chapter:exportDocx',
   'bible:read', 'bible:write', 'map:read', 'map:write', 'maps:list', 'maps:create', 'maps:rename', 'maps:duplicate', 'maps:delete',
   'export:preview', 'export:sources', 'export:pdf', 'export:docx',

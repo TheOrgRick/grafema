@@ -14,6 +14,12 @@ function make() {
   const core = createCore({ dataDir: dir, deps: { dialog: { open: async () => state.openResult, save: async () => state.saveResult }, getFonts: async () => [] } });
   return { state, core, dir, call: core.invoke };
 }
+const exportBuf = async (t, projectId) => {
+  t.state.saveResult = path.join(tmp(), 'copia.grafema');
+  const r = await t.call('project:exportFile', { projectId }); assert.ok(r.ok, JSON.stringify(r));
+  return fs.readFileSync(r.path);
+};
+const importBuf = (t, buf) => { const f = path.join(tmp(), 'copia.grafema'); fs.writeFileSync(f, buf); return t.call('project:importFile', { path: f }); };
 const doc = (text) => ({ blocks: [{ t: 'h1', runs: [{ text: 'Título' }] }, { t: 'p', runs: [{ text, b: true }, { text: ' resto' }] }] });
 
 async function projectWithEverything(t) {
@@ -85,7 +91,7 @@ test('importar en el mismo equipo pregunta antes, y agregarlo crea una copia sin
 });
 test('el mismo proyecto se reconoce al ir y volver entre dos equipos', async () => {
   const a = make(); const orig = await projectWithEverything(a); const b = make();
-  const send = async (from, id, to) => to.call('project:importData', { base64: (await from.call('project:exportData', { projectId: id })).base64 });
+  const send = async (from, id, to) => importBuf(to, await exportBuf(from, id));
   const inB = await send(a, orig.project.id, b); assert.ok(inB.project);
   const again = await send(a, orig.project.id, b); assert.strictEqual(again.exists.id, inB.project.id);
   const back = await send(b, inB.project.id, a); assert.strictEqual(back.exists.id, orig.project.id);
@@ -100,14 +106,6 @@ test('exportar: informa qué lleva la copia y avisa si falta el archivo de un ca
   const bad = await t.call('project:exportFile', { projectId: project.id });
   assert.ok(bad.ok && /1 capítulo/.test(bad.warnings[0]));
 });
-test('importData/exportData (Android): mismos bytes por base64, sin diálogos ni rutas', async () => {
-  const a = make(); const orig = await projectWithEverything(a);
-  const e = await a.call('project:exportData', { projectId: orig.project.id });
-  assert.ok(e.ok && e.fileName === 'La noche larga.grafema' && e.bytes > 100);
-  const b = make();
-  const r = await b.call('project:importData', { base64: e.base64 });
-  assert.ok(r.ok, JSON.stringify(r)); assert.strictEqual(r.project.chapters.length, orig.project.chapters.length + 1);
-});
 test('importar por ruta (doble clic): solo acepta .grafema', async () => {
   const t = make(); await t.call('author:set', { name: 'Ana' });
   const bad = await t.call('project:importFile', { path: path.join(tmp(), 'x.zip') });
@@ -117,7 +115,7 @@ test('importar por ruta (doble clic): solo acepta .grafema', async () => {
 });
 test('archivos inválidos: texto, ZIP ajeno, versión futura, sin proyecto y proyecto sin capítulos', async () => {
   const t = make(); await t.call('author:set', { name: 'Ana' });
-  const imp = (buf) => t.call('project:importData', { base64: buf.toString('base64') });
+  const imp = (buf) => importBuf(t, buf);
   assert.strictEqual((await imp(Buffer.from('esto no es un zip, ni de lejos'))).code, 'FILE_INVALID');
   assert.strictEqual((await imp(createZip([{ name: 'hola.txt', data: 'x' }]))).code, 'FILE_INVALID');
   const man = (o) => JSON.stringify(Object.assign({ format: PF.FORMAT, formatVersion: 1 }, o));
@@ -128,12 +126,11 @@ test('archivos inválidos: texto, ZIP ajeno, versión futura, sin proyecto y pro
 });
 test('seguridad: entradas con rutas peligrosas se ignoran y nunca se escriben fuera del proyecto', async () => {
   const a = make(); const orig = await projectWithEverything(a);
-  const e = await a.call('project:exportData', { projectId: orig.project.id });
-  const files = readZip(Buffer.from(e.base64, 'base64'));
+  const files = readZip(await exportBuf(a, orig.project.id));
   const entries = [...files].map(([name, data]) => ({ name, data }));
   entries.push({ name: '../../escape.txt', data: 'mal' }, { name: 'chapters/../../escape2.docx', data: 'mal' }, { name: 'otro/archivo.js', data: 'mal' });
   const b = make();
-  const r = await b.call('project:importData', { base64: createZip(entries).toString('base64') });
+  const r = await importBuf(b, createZip(entries));
   assert.ok(r.ok, JSON.stringify(r));
   assert.strictEqual((await b.call('project:list')).projects.length, 1);
   assert.ok(!fs.existsSync(path.join(os.tmpdir(), 'escape.txt')));
@@ -144,16 +141,15 @@ test('zip bomb: una entrada gigante se rechaza sin agotar la memoria', async () 
   const big = Buffer.alloc(90 * 1024 * 1024, 0x61);          // 90 MB que comprimen a casi nada
   const zip = createZip([{ name: 'manifest.json', data: JSON.stringify({ format: PF.FORMAT, formatVersion: 1 }) }, { name: 'bible.json', data: big }]);
   assert.ok(zip.length < 1024 * 1024);
-  const r = await t.call('project:importData', { base64: zip.toString('base64') });
+  const r = await importBuf(t, zip);
   assert.strictEqual(r.ok, false); assert.strictEqual(r.code, 'FILE_TOO_BIG');
 });
 test('capítulo faltante o dañado: se importa con aviso y el proyecto abre', async () => {
   const a = make(); const orig = await projectWithEverything(a);
-  const e = await a.call('project:exportData', { projectId: orig.project.id });
-  const files = readZip(Buffer.from(e.base64, 'base64'));
+  const files = readZip(await exportBuf(a, orig.project.id));
   const entries = [...files].filter(([n]) => n !== `chapters/${orig.ch2.id}.docx`).map(([name, data]) => ({ name, data }));
   const b = make();
-  const r = await b.call('project:importData', { base64: createZip(entries).toString('base64') });
+  const r = await importBuf(b, createZip(entries));
   assert.ok(r.ok && r.warnings.some((w) => /Falta el archivo de 1 cap/.test(w)), JSON.stringify(r.warnings));
   const ch = await b.call('chapter:read', { projectId: r.project.id, chapterId: orig.ch2.id });
   assert.ok(ch.ok);                                          // se abre vacío en lugar de fallar
