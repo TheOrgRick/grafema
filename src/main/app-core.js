@@ -64,6 +64,7 @@ function createCore(opts) {
   const configFile = path.join(dataDir, 'config.json');
   const projectsDir = path.join(dataDir, 'proyectos');
   let lastExported = null;
+  let held = null; // archivo ya validado que espera la decisión de la persona: { token, buf }
 
   // ---------- utilidades ----------
   const projectsRoot = () => projectsDir;
@@ -95,6 +96,7 @@ function createCore(opts) {
       export: p.export && typeof p.export === 'object' && JSON.stringify(p.export).length < 10000 ? p.export : {},
       lastChapter: S.isId(p.lastChapter) ? p.lastChapter : null,
       lastMap: S.isId(p.lastMap) ? p.lastMap : null,
+      origin: S.isId(p.origin) ? p.origin : null, // id del proyecto del que se importó: reconoce el mismo proyecto entre equipos
     };
   }
   function readProject(pid) {
@@ -221,14 +223,33 @@ function createCore(opts) {
   }
 
   // ---------- archivo de proyecto (.grafema) ----------
-  function importProjectBuffer(buf) {
+  const lineage = (p) => p.origin || p.id;
+  // Datos para comparar versiones. La fecha sale de los capítulos porque `updated` del proyecto cambia al importar.
+  const brief = (p) => ({ name: p.name, chapters: p.chapters.length, words: totalWords(p), edited: p.chapters.map((c) => String(c.updated || '')).sort().pop() || null });
+  function findSameProject(origin) {
+    if (!origin || !fs.existsSync(projectsRoot())) return null;
+    const same = [];
+    for (const id of fs.readdirSync(projectsRoot())) {
+      if (!S.isId(id)) continue;
+      try { const p = readProject(id); if (lineage(p) === origin) same.push(p); } catch (_) { /* proyecto dañado: se omite */ }
+    }
+    return same.sort((a, b) => String(b.updated).localeCompare(String(a.updated)))[0] || null;
+  }
+  // Si el proyecto ya está en este equipo no importa nada todavía: devuelve ambos resúmenes y espera a project:importCopy.
+  function importProjectBuffer(buf, asCopy) {
     const u = ProjectFile.unpack(buf);
+    const manifestId = u.manifest.project && u.manifest.project.id;
+    const origin = [u.project.origin, manifestId].find(S.isId) || null;
+    const mine = findSameProject(origin);
+    if (mine && !asCopy) {
+      held = { token: S.newId(), buf };
+      return { token: held.token, exists: Object.assign({ id: mine.id }, brief(mine)), file: brief(normalizeProject(u.project)) };
+    }
     const id = S.newId();
-    const p = normalizeProject(Object.assign({}, u.project, { id }));
+    const p = normalizeProject(Object.assign({}, u.project, { id, origin }));
     const warnings = u.warnings.slice();
     // Siempre se crea un proyecto nuevo: importar nunca pisa ni mezcla proyectos existentes.
-    const origId = u.manifest.project && u.manifest.project.id;
-    if (S.isId(origId) && fs.existsSync(path.join(projectsRoot(), origId))) p.name = clip(p.name + ' (importado)', 80, p.name);
+    if (mine) p.name = clip(p.name + ' (importado)', 80, p.name);
     if (!p.author) p.author = authorName();
     if (!p.chapters.length) throw new AppError('FILE_BROKEN', 'El proyecto del archivo no tiene capítulos.');
     p.lastChapter = p.chapters.some((c) => c.id === p.lastChapter) ? p.lastChapter : p.chapters[0].id;
@@ -261,7 +282,11 @@ function createCore(opts) {
   }
   function exportProjectBuffer(pid) {
     const p = readProject(pid);
-    return { project: p, buffer: ProjectFile.pack(projDir(pid), p, deps.appVersion) };
+    const buffer = ProjectFile.pack(projDir(pid), p, deps.appVersion);
+    // Se vuelve a leer lo empaquetado: una copia que luego no se pueda abrir debe avisar ahora, no el día que haga falta.
+    const { warnings, bible, maps } = ProjectFile.unpack(buffer);
+    const profiles = bible && Array.isArray(bible.profiles) ? bible.profiles.length : 0;
+    return { project: p, buffer, warnings, summary: { chapters: p.chapters.length, words: totalWords(p), profiles, maps: maps.size } };
   }
   const readFileLimited = (file) => {
     let st;
@@ -387,30 +412,35 @@ function createCore(opts) {
 
     // --- archivo de proyecto (.grafema): importar y exportar el proyecto completo ---
     'project:exportFile': async (d) => {
-      const { project, buffer } = exportProjectBuffer(d && d.projectId);
+      const { project, buffer, warnings, summary } = exportProjectBuffer(d && d.projectId);
       const file = await deps.dialog.save({
-        title: 'Exportar proyecto de Grafema', defaultPath: safeFileName(project.name, 'proyecto') + ProjectFile.EXT,
+        title: 'Guardar copia del proyecto', defaultPath: safeFileName(project.name, 'proyecto') + ProjectFile.EXT,
         filters: [{ name: 'Proyecto de Grafema (*' + ProjectFile.EXT + ')', extensions: ['grafema'] }],
       });
       if (!file) return { canceled: true };
       const out = /\.grafema$/i.test(file) ? file : file + ProjectFile.EXT;
       S.writeAtomic(out, buffer);
       lastExported = out;
-      return { path: out, bytes: buffer.length };
+      return { path: out, bytes: buffer.length, warnings, summary };
     },
     'project:importFile': async (d) => {
       let file = d && typeof d.path === 'string' ? d.path : null;
       if (file && !/\.grafema$/i.test(file)) throw new AppError('FILE_INVALID', 'Ese archivo no es un proyecto de Grafema (.grafema).');
       if (!file) {
         const picked = await deps.dialog.open({
-          title: 'Importar proyecto de Grafema', properties: ['openFile'],
+          title: 'Abrir archivo de proyecto', properties: ['openFile'],
           filters: [{ name: 'Proyecto de Grafema (*' + ProjectFile.EXT + ')', extensions: ['grafema'] }],
         });
         if (!picked || !picked.length) return { canceled: true };
         file = picked[0];
       }
-      const r = importProjectBuffer(readFileLimited(file));
-      return { project: r.project, warnings: r.warnings };
+      return importProjectBuffer(readFileLimited(file));
+    },
+    'project:importCopy': async (d) => {
+      if (!held || held.token !== (d && d.token)) throw new AppError('FILE_READ', 'Vuelve a abrir el archivo para agregarlo.');
+      const r = importProjectBuffer(held.buf, true);
+      held = null;
+      return r;
     },
     // Variantes sin cuadros de diálogo ni rutas: las usa la versión de Android (el sistema entrega y recibe los bytes).
     'project:exportData': async (d) => {
@@ -420,8 +450,7 @@ function createCore(opts) {
     'project:importData': async (d) => {
       const b64 = d && d.base64;
       if (typeof b64 !== 'string' || !b64 || b64.length > 560 * 1024 * 1024) throw new AppError('FILE_INVALID', 'Este archivo no es un proyecto de Grafema.');
-      const r = importProjectBuffer(Buffer.from(b64, 'base64'));
-      return { project: r.project, warnings: r.warnings };
+      return importProjectBuffer(Buffer.from(b64, 'base64'));
     },
 
     // --- capítulos ---
