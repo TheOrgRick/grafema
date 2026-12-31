@@ -14,6 +14,8 @@ const Typography = require('../shared/typography');
 const Goals = require('../shared/goals');
 const { mergeBibles, newest, repeated } = require('./saga');
 const { createHistory } = require('./history');
+const { buildEpub, coverImage } = require('./epub');
+const TextSearch = require('../shared/textsearch');
 
 const MAX_DOCX_BYTES = 60 * 1024 * 1024;
 const MAX_JSON_BYTES = 40 * 1024 * 1024;
@@ -540,6 +542,24 @@ function createCore(opts) {
       const text = (id) => { try { return DocModel.plainText(readChapterModel(p, id).model); } catch (_) { return ''; } }; // un capítulo dañado no impide ver los demás
       return { chapters: p.chapters.map((c) => ({ id: c.id, title: c.title, text: text(c.id) })) };
     },
+    'book:search': async (d) => {
+      const p = readProject(d && d.projectId), out = [];
+      for (const c of loadChaptersWithModels(p)) { const r = TextSearch.find(c.model, d); if (r.total) out.push({ id: c.id, title: c.title, total: r.total, hits: r.hits }); }
+      return { chapters: out, total: out.reduce((n, c) => n + c.total, 0) };
+    },
+    // Reemplaza en los capítulos pedidos. Cada uno deja antes una versión en el historial, que sirve para deshacer.
+    'book:replace': async (d) => {
+      const p = readProject(d && d.projectId), ids = Array.isArray(d.chapterIds) ? d.chapterIds : [], to = typeof d.to === 'string' ? d.to.replace(/[\u0000-\u001F]/g, ' ').slice(0, 500) : '';
+      const versions = []; let total = 0;
+      for (const ch of p.chapters) {
+        if (!ids.includes(ch.id)) continue;
+        const model = readChapterModel(p, ch.id).model, n = TextSearch.replace(model, d, to); if (!n) continue;
+        const versionId = history.snapshot(p.id, ch.id, chapterFile(p.id, ch.id), ch.words, 'm');
+        const clean = DocModel.sanitizeModel(model); writeChapterDocx(p, ch.id, clean, ch.title);
+        ch.words = DocModel.countWords(clean); ch.updated = nowIso(); total += n; versions.push({ chapterId: ch.id, versionId }); writeProject(p);
+      }
+      return { project: readProject(p.id), total, versions };
+    },
     'chapter:write': async (d) => {
       const p = readProject(d && d.projectId);
       const ch = p.chapters.find((c) => c.id === (d && d.chapterId));
@@ -855,6 +875,17 @@ function createCore(opts) {
       S.writeAtomic(out, buf);
       lastExported = out;
       return { path: out, metadata, maps: parts.mapPages.length, profiles: parts.bibleCount };
+    },
+    'export:epub': async (d) => {
+      const p = readProject(d && d.projectId), o = Exporter.sanitizeOptions(p, { name: authorName() }, d && d.options);
+      const list = loadChaptersWithModels(p).filter((c) => o.manuscript && (!o.chapterIds || o.chapterIds.includes(c.id)));
+      if (!list.length) throw new AppError('NO_CHAPTERS', 'Selecciona al menos un capítulo para exportar.');
+      const file = await deps.dialog.save({ title: 'Exportar a EPUB', defaultPath: safeFileName(o.title, 'libro') + '.epub', filters: [{ name: 'Libro electrónico (*.epub)', extensions: ['epub'] }] });
+      if (!file) return { canceled: true };
+      const out = /\.epub$/i.test(file) ? file : file + '.epub';
+      S.writeAtomic(out, buildEpub(p, o, list, o.cover ? coverImage(S.readJson(extraFile(p.id, 'cover'), null).value) : null));
+      lastExported = out;
+      return { path: out };
     },
     'export:docx': async (d) => {
       const p = readProject(d && d.projectId);

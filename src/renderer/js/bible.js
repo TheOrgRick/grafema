@@ -32,6 +32,27 @@
     return d;
   }
 
+  // Imagen elegida por la persona, reducida y como data URI.
+  G.readImage = function readImage(file, max) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type)) return reject(new Error('Elige un archivo de imagen (PNG, JPG, WebP…).'));
+      const fr = new FileReader();
+      fr.onerror = () => reject(new Error('No se pudo leer la imagen.'));
+      fr.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('La imagen está dañada o no es compatible.'));
+        img.onload = () => {
+          const k = Math.min(1, max / Math.max(img.width, img.height));
+          const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+          c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+          resolve(c.toDataURL('image/jpeg', 0.85));
+        };
+        img.src = fr.result;
+      };
+      fr.readAsDataURL(file);
+    });
+  };
+
   G.views.bible = async function bibleView(container, params) {
     const pid = G.state.project.id;
     const loaded = await G.call('bible:read', { projectId: pid }), saga = loaded.saga;
@@ -132,25 +153,6 @@
 
     // ------------------------------------------------------------ ficha
     function autosize(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight + 2, 520) + 'px'; }
-    function fileToDataUrl(file) {
-      return new Promise((resolve, reject) => {
-        if (!file || !/^image\//.test(file.type)) return reject(new Error('Elige un archivo de imagen (PNG, JPG, WebP…).'));
-        const fr = new FileReader();
-        fr.onerror = () => reject(new Error('No se pudo leer la imagen.'));
-        fr.onload = () => {
-          const img = new Image();
-          img.onerror = () => reject(new Error('La imagen está dañada o no es compatible.'));
-          img.onload = () => {
-            const k = Math.min(1, 560 / Math.max(img.width, img.height));
-            const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
-            c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-            resolve(c.toDataURL('image/jpeg', 0.85));
-          };
-          img.src = fr.result;
-        };
-        fr.readAsDataURL(file);
-      });
-    }
     function linkPicker(btn, p, f) {
       G.togglePopover(btn, (close) => {
         const cur = new Set(p.values[f.id] || []);
@@ -194,7 +196,7 @@
             box.append(cur ? h('img', { class: 'img-prev', src: cur, alt: f.label }) : h('div', { class: 'img-prev none' }, G.icon('image', 28)), h('div', { class: 'col gap-4' },
               h('button', { class: 'btn sm', type: 'button', onclick: () => file.click() }, cur ? 'Cambiar imagen' : 'Elegir imagen'), cur ? h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { set(''); draw(); } }, 'Quitar') : h('span', { class: 'dim' }, 'Se guarda dentro del proyecto.')), file);
           };
-          file.addEventListener('change', async () => { try { const url = await fileToDataUrl(file.files[0]); set(url); draw(); } catch (e) { G.toast(e.message, { kind: 'err' }); } file.value = ''; });
+          file.addEventListener('change', async () => { try { const url = await G.readImage(file.files[0], 560); set(url); draw(); } catch (e) { G.toast(e.message, { kind: 'err' }); } file.value = ''; });
           draw(); return box;
         }
         case 'relation': {
