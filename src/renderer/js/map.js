@@ -85,7 +85,7 @@
       h('span', { class: 'tb-sep' }), bUndo, bRedo, h('div', { class: 'grow' }), stateEl);
 
     const edgeSvg = sv('svg', { class: 'mm-edges', width: 1, height: 1 });
-    edgeSvg.innerHTML = '<defs><marker id="mm-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="#919191"/></marker><marker id="mm-ar-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" fill="#FFD712"/></marker></defs>';
+    edgeSvg.innerHTML = '<defs><marker id="mm-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" class="mm-tip"/></marker><marker id="mm-ar-s" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="9" markerHeight="9" orient="auto"><path d="M0 0L10 5L0 10z" class="mm-tip sel"/></marker></defs>';
     const edgeG = sv('g'); edgeSvg.appendChild(edgeG);
     const labelLayer = h('div', { class: 'mm-labels' });
     const nodeLayer = h('div', { class: 'mm-nodes' });
@@ -195,7 +195,8 @@
         list.forEach((e, i) => {
           const a = nodeById(e.from), b = nodeById(e.to); if (!a || !b) return;
           const { d, mid } = Geo.route(a, b, (i - (list.length - 1) / 2) * 18);
-          const selected = sel && sel.type === 'edge' && sel.id === e.id;
+          const near = !!sel && sel.type === 'node' && (sel.id === e.from || sel.id === e.to);
+          const selected = (sel && sel.type === 'edge' && sel.id === e.id) || near;
           const g = sv('g', { class: 'mm-edge' + (e.auto ? ' auto' : '') + (selected ? ' sel' : ''), 'data-id': e.id });
           g.appendChild(sv('path', { d, class: 'mm-hit' }));
           g.appendChild(sv('path', { d, class: 'mm-line', 'marker-end': selected ? 'url(#mm-ar-s)' : 'url(#mm-ar)' }));
@@ -210,7 +211,7 @@
     function nodeEl(n) {
       const t = typeOf(n), c = colorOf(n), d = dims(n), photo = photoOf(n);
       const el = h('div', { class: 'mm-node' + (selIds().includes(n.id) ? ' sel' : '') + (Geo.SIZES[n.size] ? ' sz-' + n.size : '') + (n.kind === 'note' ? ' note' : ''), 'data-id': n.id, tabindex: '0', role: 'button', 'aria-label': `${titleOf(n)}, ${t ? t.name : 'nota'}`, style: { left: n.x + 'px', top: n.y + 'px', width: d.w + 'px', height: d.h + 'px' } },
-        photo ? h('img', { class: 'mm-photo', src: photo, alt: '', draggable: 'false' }) : h('span', { class: 'mm-ico' }, G.icon(t ? t.icon || 'tag' : 'note', 16)),
+        photo ? h('img', { class: 'mm-photo', src: photo, alt: '', draggable: 'false' }) : h('span', { class: 'mm-ico' }, G.icon(t ? t.icon || 'tag' : 'note', 18)),
         h('div', { class: 'mm-ntxt' }, h('div', { class: 'mm-ntitle' }, titleOf(n)), h('div', { class: 'mm-nsub' }, t ? t.name : 'Nota')),
         ['t', 'r', 'b', 'l'].map((s) => h('span', { class: 'mm-h ' + s, 'data-h': s, title: 'Arrastra hasta otro nodo para conectarlos' })));
       el.style.setProperty('--nc', c);
