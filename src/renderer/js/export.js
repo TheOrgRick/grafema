@@ -8,16 +8,6 @@
   G.views.export = async function exportView(container) {
     const project = G.state.project;
     const pid = project.id;
-    if (G.isAndroid) {
-      // En Android solo se exporta el proyecto completo como archivo .grafema (sin PDF ni .docx).
-      container.className = 'ex';
-      const btn = h('button', { class: 'btn primary', type: 'button', onclick: () => G.saveProjectFile(pid) }, G.icon('save', 16), 'Guardar copia (.grafema)');
-      container.append(h('div', { class: 'ex-form scroll' },
-        h('div', { class: 'col gap-4' }, h('h1', { class: 't-sub' }, 'Exportar proyecto'),
-          h('p', { class: 'muted' }, 'El proyecto completo (manuscrito, biblia y mapas) se guarda como un archivo .grafema que puedes enviar o abrir en Grafema para Windows y en otro teléfono.')),
-        h('div', { class: 'ex-actions' }, btn)));
-      return { destroy() {} };
-    }
     const saved = project.export && typeof project.export === 'object' ? project.export : {};
     const user = G.state.user || {};
     const opts = {

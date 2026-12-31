@@ -7,18 +7,17 @@
   const NAV = [
     { id: 'home', label: 'Inicio', icon: 'home' },
     { id: 'editor', label: 'Manuscrito', icon: 'doc', project: true },
-    { id: 'bible', label: 'Biblia del proyecto', short: 'Biblia', icon: 'book', project: true },
-    { id: 'map', label: 'Mapa de ideas', short: 'Mapa', icon: 'network', project: true },
+    { id: 'bible', label: 'Biblia del proyecto', icon: 'book', project: true },
+    { id: 'map', label: 'Mapa de ideas', icon: 'network', project: true },
+    { id: 'history', label: 'Historial', icon: 'clock', project: true },
     { id: 'export', label: 'Exportar', icon: 'export', project: true },
   ];
   let shell = null, navToken = 0, follow = true;
 
   // ---------- Tamaño configurable ----------
   function setSize(w, hgt) {
-    // En Android la app ocupa siempre la pantalla real (sin el ancho mínimo de escritorio).
-    if (G.isAndroid) { w = window.innerWidth || 360; hgt = window.innerHeight || 640; }
-    w = G.clamp(Math.round(Number(w) || DEF_W), G.isAndroid ? 280 : MIN_W, 7680);
-    hgt = G.clamp(Math.round(Number(hgt) || DEF_H), G.isAndroid ? 320 : MIN_H, 4320);
+    w = G.clamp(Math.round(Number(w) || DEF_W), MIN_W, 7680);
+    hgt = G.clamp(Math.round(Number(hgt) || DEF_H), MIN_H, 4320);
     G.root.style.setProperty('--app-w', w + 'px');
     G.root.style.setProperty('--app-h', hgt + 'px');
     G.root.classList.toggle('bp-sm', w < 900);
@@ -84,7 +83,7 @@
         class: 'nav-item' + (G.state.view === n.id ? ' active' : ''), type: 'button', 'data-nav': n.id, disabled,
         title: disabled ? 'Abre un proyecto para usar esta sección' : n.label, 'aria-current': G.state.view === n.id ? 'page' : null,
         onclick: () => G.go(n.id),
-      }, G.icon(n.icon, 20), h('span', { class: 'nav-label' }, G.isAndroid && n.short ? n.short : n.label)));
+      }, G.icon(n.icon, 20), h('span', { class: 'nav-label' }, n.label)));
     }
     shell.nav.appendChild(h('div', { class: 'nav-sep' }));
     shell.nav.appendChild(h('button', { class: 'nav-item' + (G.state.view === 'settings' ? ' active' : ''), type: 'button', 'data-nav': 'settings', title: 'Ajustes', onclick: () => G.go('settings') }, G.icon('sliders', 20), h('span', { class: 'nav-label' }, 'Ajustes')));
@@ -174,6 +173,7 @@
       G.applyTheme();
       if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (G.state.config.theme === 'system') G.applyTheme(); });
       window.grafema.on('app:request-flush', async () => { try { await G.flushAll(); } finally { try { await window.grafema.invoke('app:flushed'); } catch (_) { /* noop */ } } });
+      window.grafema.on('backup:error', (msg) => G.toast('Respaldo automático: ' + msg, { kind: 'err', action: { label: 'Ajustes', fn: () => G.go('settings') } }));
       window.grafema.on('spell:status', (d) => { G.state.spell = d; document.dispatchEvent(new CustomEvent('g:spell')); });
       if (G.state.config.author) await enterApp(); else await showWelcome();
       // Proyecto .grafema abierto con doble clic: se importó al arrancar o llega con la aplicación ya abierta.
@@ -197,7 +197,7 @@
       G.root = container;
       follow = opts.follow !== false;
       setSize(opts.width || DEF_W, opts.height || DEF_H);
-      if (follow || G.isAndroid) window.addEventListener('resize', () => setSize(window.innerWidth, window.innerHeight));
+      if (follow) window.addEventListener('resize', () => setSize(window.innerWidth, window.innerHeight));
       return boot();
     },
     setSize,

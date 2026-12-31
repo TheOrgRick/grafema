@@ -76,25 +76,36 @@
     }); return h('label', { class: 'check' }, cb, h('span', {}, name)); }));
     spellMsg.textContent = selLangs.size ? 'Activo: ' + [...selLangs].join(', ') + '.' : 'Corrector desactivado.';
 
+    // ---- respaldo automático
+    const bkText = h('p', { class: 'hint', 'aria-live': 'polite' }), bkDir = h('code', { class: 'path' });
+    const drawBackup = (r) => {
+      bkDir.textContent = r.dir || 'Desactivado'; bkNow.hidden = bkOff.hidden = !r.dir; bkPick.textContent = r.dir ? 'Cambiar carpeta' : 'Elegir carpeta';
+      bkText.textContent = !r.dir ? 'Elige una carpeta, de preferencia en otro disco o en una que se sincronice con tu nube.' : r.last.error ? 'Último intento con error: ' + r.last.error : r.last.at ? 'Último respaldo: ' + G.fmtDate(r.last.at) + '.' : 'El primer respaldo se hace al poco de abrir Grafema.';
+    };
+    const bkRun = (channel) => async (e) => { try { await G.flushAll(); await G.withBusy(e.currentTarget, () => G.call(channel)); drawBackup(await G.call('backup:status')); } catch (err) { G.toast(err.message, { kind: 'err' }); } };
+    const bkPick = h('button', { class: 'btn primary', type: 'button', onclick: bkRun('backup:choose') }), bkNow = h('button', { class: 'btn', type: 'button', onclick: bkRun('backup:now') }, 'Respaldar ahora'), bkOff = h('button', { class: 'btn ghost', type: 'button', onclick: bkRun('backup:off') }, 'Desactivar');
+    drawBackup(await G.call('backup:status'));
+
     container.className = 'st scroll';
-    container.append(
+    container.append(...[
       h('div', { class: 'st-head' }, h('h1', { class: 't-title' }, 'Ajustes'), h('p', { class: 'muted' }, 'Personaliza Grafema a tu gusto. Todo se guarda en este equipo.')),
       section('Autor', 'Es el único dato personal que pide Grafema. No hay cuentas ni contraseñas.', fAuthor.el, h('div', {}, authorBtn)),
       section('Apariencia', 'El material Mica o Acrílico da el efecto translúcido de Windows 11.', G.field('Tema', theme).el, G.field('Material de la ventana', mat, { hint: matOk ? 'Se aplica a la barra superior y al panel lateral.' : 'No disponible: requiere Windows 11. Se usa un fondo sólido.' }).el, G.field('Color del papel en el editor', paper).el, G.field('Animaciones', anim.el, { hint: 'Transiciones suaves al cambiar de sección y al abrir paneles. Desactívalas si notas lentitud: la app se vuelve más ligera. También se apagan solas si Windows tiene desactivados los efectos de animación.' }).el),
-      G.isAndroid ? null : section('Tamaño de la interfaz', 'La aplicación se adapta a las medidas que elijas. Si el contenido no cabe, aparecen barras de desplazamiento.',
+      section('Tamaño de la interfaz', 'La aplicación se adapta a las medidas que elijas. Si el contenido no cabe, aparecen barras de desplazamiento.',
         h('div', { class: 'grid2' }, fW.el, fH.el), sizeNow,
         h('div', { class: 'row wrap' }, h('button', { class: 'btn primary', type: 'button', onclick: () => applySize(parseInt(wIn.value, 10), parseInt(hIn.value, 10)) }, 'Aplicar tamaño'),
           [[1280, 800], [1024, 700], [1600, 900]].map(([w, hh]) => h('button', { class: 'btn ghost', type: 'button', onclick: () => applySize(w, hh) }, `${w} × ${hh}`)),
           h('button', { class: 'btn ghost', type: 'button', onclick: () => applySize(1280, 800) }, 'Restablecer'))),
       section('Texto para proyectos nuevos', 'Fuente, tamaño e interlineado con los que empieza cada manuscrito. Se cambian por proyecto en Manuscrito › Página.',
         G.field('Fuente (tipos instalados en tu equipo)', font).el, h('div', { class: 'grid2' }, G.field('Tamaño (pt)', fsize).el, G.field('Interlineado', lh).el)),
-      G.isAndroid ? null : section('Corrector ortográfico', 'Subraya las palabras mal escritas y sugiere correcciones con clic derecho. También puedes agregar palabras a tu diccionario.', langBox, spellMsg),
+      section('Corrector ortográfico', 'Subraya las palabras mal escritas y sugiere correcciones con clic derecho. También puedes agregar palabras a tu diccionario.', langBox, spellMsg),
+      section('Respaldo automático', 'Guarda una copia .grafema de cada proyecto que cambió, al abrir la aplicación y cada 30 minutos. Conserva los últimos 7 días con cambios.', bkDir, h('div', { class: 'row wrap' }, bkPick, bkNow, bkOff), bkText),
       section('Datos y privacidad', 'Nada se sube a la nube: tu cuenta, tus proyectos y tu biblia viven solo en esta computadora.',
         h('div', { class: 'field' }, h('label', {}, 'Carpeta de datos'), h('code', { class: 'path' }, info.dataDir || '—')),
         h('div', { class: 'row wrap' }, h('button', { class: 'btn', type: 'button', onclick: () => G.call('shell:openData').catch((e) => G.toast(e.message, { kind: 'err' })) }, G.icon('folder', 16), 'Abrir carpeta de datos')),
-        h('p', { class: 'hint' }, 'Para una copia de seguridad, copia esa carpeta completa a un disco externo.')),
+      ),
       section('Acerca de', null, h('div', { class: 'row gap-16' }, G.logo(48), h('div', { class: 'col' }, h('div', { class: 'strong' }, 'Grafema ' + (info.version || '1.2.0')), h('div', { class: 'muted' }, 'by Petricorp · Escritorio para escritores')))),
-      h('div', { style: { height: '32px' } }));
+      h('div', { style: { height: '32px' } })].filter(Boolean));
     return { destroy() { document.removeEventListener('g:config', syncNow); } };
   };
 

@@ -11,6 +11,7 @@ const Exporter = require('./exporter');
 const Templates = require('../shared/templates');
 const ProjectFile = require('./projectfile');
 const { mergeBibles, newest, repeated } = require('./saga');
+const { createHistory } = require('./history');
 
 const MAX_DOCX_BYTES = 60 * 1024 * 1024;
 const MAX_JSON_BYTES = 40 * 1024 * 1024;
@@ -23,6 +24,7 @@ function defaultConfig() {
   return {
     theme: 'dark', material: 'mica', paper: 'auto', navCollapsed: false, animations: true,
     window: { width: 1280, height: 800 },
+    backupDir: '',
     spell: ['es-MX', 'en-US'],
     author: '',
     defaults: Object.assign({}, DocModel.DEFAULT_DEFAULTS),
@@ -42,6 +44,7 @@ function sanitizeConfig(raw) {
       width: num(r.window && r.window.width, 640, 7680, d.window.width),
       height: num(r.window && r.window.height, 480, 4320, d.window.height),
     },
+    backupDir: typeof r.backupDir === 'string' && path.isAbsolute(r.backupDir) ? r.backupDir : '',
     spell: Array.isArray(r.spell) ? [...new Set(r.spell.filter((l) => SPELL_LANGS.includes(l)))].slice(0, 4) : d.spell,
     defaults: DocModel.sanitizeDefaults(r.defaults || d.defaults),
     author: typeof r.author === 'string' ? r.author.replace(/[\u0000-\u001F\u007F<>]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 80) : '',
@@ -65,6 +68,8 @@ function createCore(opts) {
   const configFile = path.join(dataDir, 'config.json');
   const projectsDir = path.join(dataDir, 'proyectos');
   let lastExported = null;
+  let lastBackup = { at: null, error: '' };
+  const history = createHistory({ projectsDir, trashDir: path.join(dataDir, 'papelera') });
   let held = null; // archivo ya validado que espera la decisión de la persona: { token, buf }
 
   // ---------- utilidades ----------
@@ -328,12 +333,32 @@ function createCore(opts) {
     return next;
   }
 
+  // Respaldo de todos los proyectos en la carpeta elegida. No lanza errores: los deja en `error` para avisar.
+  function runBackup() {
+    const dir = getConfig().backupDir;
+    if (!dir) return lastBackup;
+    const list = [], bad = [];
+    for (const id of fs.existsSync(projectsRoot()) ? fs.readdirSync(projectsRoot()) : []) {
+      if (!S.isId(id)) continue;
+      try { list.push({ id, fileName: safeFileName(readProject(id).name, 'proyecto'), pack: () => exportProjectBuffer(id).buffer }); } catch (_) { bad.push(id); }
+    }
+    try {
+      history.backup(dir, list);
+      lastBackup = { at: nowIso(), error: bad.length ? 'Hay un proyecto dañado que no se pudo respaldar.' : '' };
+    } catch (e) {
+      if (opts.log) opts.log('backup', e);
+      lastBackup = { at: lastBackup.at, error: e instanceof AppError ? e.message : 'No se pudo escribir el respaldo: ' + e.message };
+    }
+    return lastBackup;
+  }
+
   // ---------- handlers ----------
   const handlers = {
     // --- aplicación ---
     'app:info': async () => ({ version: deps.appVersion, dataDir, platform: deps.platform, author: authorName(), materialSupported: !!deps.materialSupported }),
     'config:get': async () => ({ config: getConfig() }),
     'config:set': async (patch) => {
+      if (patch && typeof patch === 'object') { patch = Object.assign({}, patch); delete patch.backupDir; } // la carpeta de respaldo solo se elige con el cuadro del sistema
       const config = setConfig(patch);
       if (deps.onConfig) { try { deps.onConfig(config); } catch (_) { /* no crítico */ } }
       return { config };
@@ -425,7 +450,7 @@ function createCore(opts) {
     'project:delete': async (d) => {
       const dir = projDir(d && d.id);
       if (!fs.existsSync(dir)) throw new AppError('NO_PROJECT', 'El proyecto ya no existe.');
-      S.rmrf(dir);
+      history.trashProject(d.id);
       return {};
     },
 
@@ -461,16 +486,6 @@ function createCore(opts) {
       held = null;
       return r;
     },
-    // Variantes sin cuadros de diálogo ni rutas: las usa la versión de Android (el sistema entrega y recibe los bytes).
-    'project:exportData': async (d) => {
-      const { project, buffer } = exportProjectBuffer(d && d.projectId);
-      return { fileName: safeFileName(project.name, 'proyecto') + ProjectFile.EXT, base64: buffer.toString('base64'), bytes: buffer.length };
-    },
-    'project:importData': async (d) => {
-      const b64 = d && d.base64;
-      if (typeof b64 !== 'string' || !b64 || b64.length > 560 * 1024 * 1024) throw new AppError('FILE_INVALID', 'Este archivo no es un proyecto de Grafema.');
-      return importProjectBuffer(Buffer.from(b64, 'base64'));
-    },
 
     // --- capítulos ---
     'chapter:create': async (d) => {
@@ -493,6 +508,7 @@ function createCore(opts) {
       if (!ch) throw new AppError('NO_CHAPTER', 'No se encontró el capítulo.');
       sizeCheckJson(d.model, 'el capítulo');
       const model = DocModel.sanitizeModel(d.model);
+      try { history.beforeWrite(p.id, ch.id, chapterFile(p.id, ch.id), ch.words, DocModel.countWords(model)); } catch (e) { if (opts.log) opts.log('history', e); } // guardar el texto va primero
       writeChapterDocx(p, ch.id, model, ch.title);
       ch.words = DocModel.countWords(model);
       ch.updated = nowIso();
@@ -514,7 +530,8 @@ function createCore(opts) {
       const i = p.chapters.findIndex((c) => c.id === (d && d.chapterId));
       if (i < 0) throw new AppError('NO_CHAPTER', 'No se encontró el capítulo.');
       const [gone] = p.chapters.splice(i, 1);
-      try { fs.rmSync(chapterFile(p.id, gone.id), { force: true }); fs.rmSync(chapterFile(p.id, gone.id) + '.bak', { force: true }); } catch (_) { /* noop */ }
+      history.trashChapter(p.id, gone, i, chapterFile(p.id, gone.id));
+      try { fs.rmSync(chapterFile(p.id, gone.id) + '.bak', { force: true }); } catch (_) { /* noop */ }
       if (!p.chapters.length) addChapter(p, 'Capítulo 1');
       if (p.lastChapter === gone.id || !p.chapters.some((c) => c.id === p.lastChapter)) p.lastChapter = p.chapters[Math.min(i, p.chapters.length - 1)].id;
       writeProject(p);
@@ -571,6 +588,64 @@ function createCore(opts) {
       lastExported = out;
       return { path: out };
     },
+
+    // --- historial, papelera y respaldo ---
+    'history:list': async (d) => {
+      const p = readProject(d && d.projectId);
+      return { chapters: p.chapters.map((c) => ({ id: c.id, title: c.title, words: c.words, updated: c.updated, versions: history.versions(p.id, c.id) })), trash: history.trashedChapters(p.id) };
+    },
+    'history:read': async (d) => {
+      const p = readProject(d && d.projectId);
+      return { model: parseDocx(fs.readFileSync(history.versionFile(p.id, d.chapterId, d.versionId))).model };
+    },
+    'history:save': async (d) => {
+      const p = readProject(d && d.projectId);
+      const ch = p.chapters.find((c) => c.id === (d && d.chapterId));
+      if (!ch) throw new AppError('NO_CHAPTER', 'No se encontró el capítulo.');
+      const id = history.snapshot(p.id, ch.id, chapterFile(p.id, ch.id), ch.words, 'm');
+      if (!id) throw new AppError('NO_CHAPTER', 'No se encontró el archivo del capítulo.');
+      return { versionId: id };
+    },
+    'history:restore': async (d) => {
+      const p = readProject(d && d.projectId);
+      const ch = p.chapters.find((c) => c.id === (d && d.chapterId));
+      if (!ch) throw new AppError('NO_CHAPTER', 'No se encontró el capítulo.');
+      const data = fs.readFileSync(history.versionFile(p.id, ch.id, d.versionId));
+      const model = parseDocx(data).model; // si la versión está dañada falla aquí, antes de tocar el capítulo
+      history.snapshot(p.id, ch.id, chapterFile(p.id, ch.id), ch.words, 'r');
+      S.writeAtomic(chapterFile(p.id, ch.id), data, { backup: true });
+      ch.words = DocModel.countWords(model);
+      ch.updated = nowIso();
+      return { project: writeProject(p) };
+    },
+    'trash:restoreChapter': async (d) => {
+      const p = readProject(d && d.projectId);
+      const cid = d && d.chapterId;
+      if (p.chapters.some((c) => c.id === cid)) throw new AppError('EXISTS', 'Ese capítulo ya está en el proyecto.');
+      const { meta, done } = history.takeChapter(p.id, cid, chapterFile(p.id, cid));
+      p.chapters.splice(Math.min(p.chapters.length, Math.max(0, meta.index | 0)), 0, { id: cid, title: clip(meta.title, 120, 'Sin título') || 'Sin título', words: Number(meta.words) || 0, updated: nowIso() });
+      writeProject(p);
+      done();
+      return { project: p };
+    },
+    'trash:purgeChapter': async (d) => {
+      const p = readProject(d && d.projectId);
+      if (p.chapters.some((c) => c.id === (d && d.chapterId))) throw new AppError('EXISTS', 'Ese capítulo está en el proyecto, no en la papelera.');
+      history.purgeChapter(p.id, d.chapterId);
+      return {};
+    },
+    'trash:projects': async () => ({ projects: history.trashedProjects() }),
+    'trash:restoreProject': async (d) => { history.restoreProject(d && d.id); return { project: readProject(d.id) }; },
+    'trash:purgeProject': async (d) => { history.purgeProject(d && d.id); return {}; },
+    'backup:status': async () => ({ dir: getConfig().backupDir, last: lastBackup }),
+    'backup:choose': async () => {
+      const picked = await deps.dialog.open({ title: 'Carpeta para los respaldos', properties: ['openDirectory', 'createDirectory'] });
+      if (!picked || !picked.length) return { canceled: true };
+      setConfig({ backupDir: picked[0] });
+      return { dir: picked[0], last: runBackup() };
+    },
+    'backup:off': async () => { setConfig({ backupDir: '' }); return {}; },
+    'backup:now': async () => ({ last: runBackup() }),
 
     // --- biblia y mapa ---
     'bible:read': async (d) => {
@@ -755,7 +830,7 @@ function createCore(opts) {
     }
   }
 
-  return { handlers, invoke, channels: Object.keys(handlers), getConfig, setConfig, sanitizeConfig };
+  return { handlers, invoke, channels: Object.keys(handlers), runBackup, getConfig, setConfig, sanitizeConfig };
 }
 
 module.exports = { createCore, sanitizeConfig, defaultConfig };

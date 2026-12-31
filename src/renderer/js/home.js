@@ -12,7 +12,7 @@
     if (existing && existing.genre && !GENRES.includes(existing.genre)) genre.appendChild(h('option', { value: existing.genre, selected: true }, existing.genre));
     const author = h('input', { class: 'input', type: 'text', maxlength: 80, value: existing ? existing.author : (G.state.user && G.state.user.name) || '' });
     const desc = h('textarea', { class: 'textarea', maxlength: 500, placeholder: 'Una frase sobre de qué trata (opcional).' }, existing ? existing.description : '');
-    const fN = G.field('Nombre del proyecto', name), fG = G.field('Género', genre), fA = G.field(G.isAndroid ? 'Autor' : 'Autor (aparece en el PDF)', author), fD = G.field('Descripción', desc);
+    const fN = G.field('Nombre del proyecto', name), fG = G.field('Género', genre), fA = G.field('Autor (aparece en el PDF)', author), fD = G.field('Descripción', desc);
     // Plantillas de inicio (solo al crear): capítulos con guía, formato de página y tipografía.
     let tpl = 'blank', lastTplGenre = '';
     let gallery = null;
@@ -72,12 +72,12 @@
       if (r) { if (G.state.project && G.state.project.id === r.id) { G.state.project = r; G.refreshShell(); } await reload(); }
     }
     async function deleteProject(p) {
-      const ok = await G.confirm({ title: 'Eliminar «' + p.name + '»', message: `Se eliminarán sus ${p.chapters} capítulo(s), la biblia y el mapa de ideas. Esta acción no se puede deshacer. Si quieres conservarlo, primero guarda una copia del proyecto.`, confirmLabel: 'Eliminar proyecto', danger: true });
+      const ok = await G.confirm({ title: 'Eliminar «' + p.name + '»', message: `Se eliminarán sus ${p.chapters} capítulo(s), la biblia y el mapa de ideas. Podrás recuperarlo desde la papelera durante 30 días.`, confirmLabel: 'Eliminar proyecto', danger: true });
       if (!ok) return;
       try {
         await G.call('project:delete', { id: p.id });
         if (G.state.project && G.state.project.id === p.id) { G.state.project = null; G.refreshShell(); }
-        G.toast('Proyecto eliminado.', { kind: 'ok' });
+        G.toast('Proyecto en la papelera.', { kind: 'ok', ms: 8000, action: { label: 'Deshacer', fn: async () => { try { await G.call('trash:restoreProject', { id: p.id }); if (G.state.view === 'home') await reload(); } catch (e) { G.toast(e.message, { kind: 'err' }); } } } });
         await reload();
       } catch (e) { G.toast(e.message, { kind: 'err' }); }
     }
@@ -107,7 +107,7 @@
         h('div', { class: 'hero-text' },
           h('p', { class: 'muted' }, first ? `Hola, ${first}.` : 'Hola.'),
           h('h1', { class: 'hero-h', 'aria-label': 'Tus historias' }, G.px('TUS', 5), G.px('HISTORIAS', 5)),
-          h('p', { class: 'muted hero-p' }, 'Manuscrito, biblia de la historia y mapa de ideas, todo en ' + (G.isAndroid ? 'tu teléfono.' : 'tu computadora.')),
+          h('p', { class: 'muted hero-p' }, 'Manuscrito, biblia de la historia y mapa de ideas, todo en tu computadora.'),
           h('div', { class: 'row gap-12 wrap' },
             h('button', { class: 'btn primary', type: 'button', onclick: createProject }, G.icon('plus', 16), 'Nuevo proyecto'),
             h('button', { class: 'btn', type: 'button', onclick: G.openProjectFile, title: 'También puedes arrastrar el archivo a esta ventana' }, G.icon('folder', 16), 'Abrir archivo .grafema'),
@@ -152,7 +152,8 @@
       container.appendChild(h('section', { class: 'stats dotted-b', 'aria-label': 'Resumen' },
         stat(projects.length, 'proyectos'), stat(totalWords, 'palabras escritas'), stat(projects.reduce((n, p) => n + p.chapters, 0), 'capítulos'), stat(projects.reduce((n, p) => n + p.profiles, 0), 'perfiles en la biblia')));
       container.appendChild(h('footer', { class: 'foot' },
-        h('span', {}, '© Petricorp · Grafema'), h('span', {}, 'Tus datos se guardan solo en ' + (G.isAndroid ? 'este teléfono' : 'este equipo')),
+        h('span', {}, '© Petricorp · Grafema'), h('span', {}, 'Tus datos se guardan solo en este equipo'),
+        h('button', { class: 'link', type: 'button', onclick: () => G.projectTrash(reload) }, 'Papelera'),
         h('button', { class: 'link', type: 'button', onclick: () => G.go('settings') }, 'Ajustes y privacidad')));
     }
     render();

@@ -12,7 +12,6 @@
       if (!(await G.flushAll())) { G.toast('No se guardó la copia: hay cambios recientes que no se pudieron guardar. Inténtalo de nuevo en unos segundos.', { kind: 'err' }); return; }
       const r = await G.call('project:exportFile', { projectId });
       if (r.canceled) return;
-      if (G.isAndroid) { G.toast('Copia del proyecto lista.', { kind: 'ok' }); return; }
       const s = r.summary;
       const name = r.path.split(/[\\/]/).pop();
       await G.modal({
