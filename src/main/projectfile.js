@@ -6,7 +6,7 @@
 //   project.json          -> datos del proyecto (nombre, autor, capítulos, formato de página…)
 //   bible.json            -> biblia (tipos y perfiles; las imágenes van dentro como data URI)
 //   maps/<id>.json        -> un archivo por mapa de ideas
-//   extra/<parte>.json    -> línea de tiempo y árbol familiar (si existen)
+//   extra/<parte>.json    -> partes opcionales, como los recortes (si existen)
 //   chapters/<id>.docx    -> un .docx por capítulo (se puede abrir con Word si se renombra a .zip)
 //
 // No contiene rutas ni datos del sistema operativo, así que el mismo archivo sirve en cualquier equipo.
@@ -27,7 +27,7 @@ const MAX_ENTRIES = 400;                    // capítulos + mapas + archivos fij
 const RE_FIXED = /^(manifest|project|bible)\.json$/;
 const RE_MAP = /^maps\/[a-f0-9]{16}\.json$/;
 // Partes opcionales del proyecto; cada una es un JSON independiente.
-const EXTRA_PARTS = ['timeline', 'family'];
+const EXTRA_PARTS = ['clips', 'timeline', 'family'];
 const RE_EXTRA = new RegExp(`^extra/(${EXTRA_PARTS.join('|')})\\.json$`);
 const RE_CHAPTER = /^chapters\/[a-f0-9]{16}\.docx$/;
 const wanted = (name) => RE_FIXED.test(name) || RE_MAP.test(name) || RE_EXTRA.test(name) || RE_CHAPTER.test(name);
@@ -97,7 +97,7 @@ function unpack(buf) {
       try { const m = JSON.parse(data.toString('utf8').replace(/^\uFEFF/, '')); if (m && typeof m === 'object') maps.set(name.slice(5, -5), data); else throw new Error('x'); }
       catch (_) { warnings.push('Un mapa de ideas estaba dañado y se omitió.'); }
     } else if (RE_EXTRA.test(name)) {
-      try { JSON.parse(data.toString('utf8')); extra.set(name.slice(6, -5), data); } catch (_) { warnings.push('La línea de tiempo o el árbol familiar estaba dañado y se omitió.'); }
+      try { JSON.parse(data.toString('utf8')); extra.set(name.slice(6, -5), data); } catch (_) { warnings.push('Una parte opcional del proyecto estaba dañada y se omitió.'); }
     } else if (RE_CHAPTER.test(name)) chapters.set(name.slice(9, -5), data);
   }
   const missing = project.chapters.filter((c) => c && S.isId(c.id) && !chapters.has(c.id)).length;

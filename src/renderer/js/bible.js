@@ -34,7 +34,8 @@
 
   G.views.bible = async function bibleView(container, params) {
     const pid = G.state.project.id;
-    let data = (await G.call('bible:read', { projectId: pid })).data;
+    const loaded = await G.call('bible:read', { projectId: pid }), saga = loaded.saga;
+    let data = loaded.data;
     let seeded = false;
     if (!data) { data = G.bibleDefaults(); seeded = true; }
     data = normalize(data);
@@ -49,34 +50,21 @@
     const nameOf = (p) => p.name.trim() || 'Sin nombre';
     const now = () => new Date().toISOString();
 
-    const colTypes = h('aside', { class: 'bb-types', 'aria-label': 'Tipos de perfil' });
-    const colList = h('section', { class: 'bb-list', 'aria-label': 'Perfiles' });
+    const colList = h('aside', { class: 'bb-list', 'aria-label': 'Perfiles' });
     const colEdit = h('section', { class: 'bb-edit scroll', 'aria-label': 'Ficha del perfil' });
     container.className = 'bb';
-    container.append(colTypes, colList, colEdit);
-
-    // ------------------------------------------------------------ tipos
-    function renderTypes() {
-      G.clear(colTypes);
-      colTypes.append(
-        h('div', { class: 'bb-head' }, h('h2', { class: 'strong' }, 'Tipos de perfil')),
-        h('div', { class: 'bb-types-list scroll' },
-          h('button', { class: 'bb-type' + (sel.typeId === 'all' ? ' active' : ''), type: 'button', onclick: () => { sel.typeId = 'all'; renderAll(); } }, G.icon('grid', 16), h('span', { class: 'grow ellip' }, 'Todos'), h('span', { class: 'dim' }, String(data.profiles.length))),
-          data.types.map((t) => h('button', { class: 'bb-type' + (sel.typeId === t.id ? ' active' : ''), type: 'button', onclick: () => { sel.typeId = t.id; renderAll(); } },
-            h('span', { class: 'tdot', style: { background: t.color } }), h('span', { class: 'grow ellip' }, t.name), h('span', { class: 'dim' }, String(data.profiles.filter((p) => p.typeId === t.id).length))))),
-        h('div', { class: 'bb-foot' }, h('button', { class: 'btn sm block', type: 'button', onclick: () => editTemplate(null) }, G.icon('plus', 14), 'Nuevo tipo de perfil'), h('div', { style: { marginTop: '8px' } }, stateEl)));
-    }
+    container.append(colList, colEdit);
 
     // ------------------------------------------------------------ lista
     const searchIn = h('input', { class: 'input sm', type: 'search', placeholder: 'Buscar en la biblia…', 'aria-label': 'Buscar perfiles' });
     searchIn.addEventListener('input', () => { query = searchIn.value.trim().toLowerCase(); renderListItems(); });
-    const listBox = h('div', { class: 'bb-items scroll', role: 'list' });
-    const listTitle = h('h2', { class: 'strong grow ellip' });
+    const listBox = h('div', { class: 'bb-items scroll' });
+    const listTitle = h('h2', { class: 'strong grow ellip' }, 'Biblia');
     const newBtn = h('button', { class: 'btn sm primary', type: 'button', onclick: () => newProfile() }, G.icon('plus', 14), 'Nuevo');
     const tmplBtn = h('button', { class: 'ibtn sm', type: 'button', title: 'Editar la plantilla de este tipo', 'aria-label': 'Editar la plantilla de este tipo', onclick: () => editTemplate(typeById(sel.typeId)) }, G.icon('sliders', 16));
-    const typeFilter = h('select', { class: 'select sm bb-typesel', 'aria-label': 'Filtrar por tipo' });
-    typeFilter.addEventListener('change', () => { sel.typeId = typeFilter.value; renderAll(); });
-    colList.append(h('div', { class: 'bb-head' }, listTitle, typeFilter, tmplBtn, newBtn), h('div', { class: 'bb-search' }, searchIn), listBox);
+    colList.append(h('div', { class: 'bb-head' }, listTitle, tmplBtn, newBtn), h('div', { class: 'bb-search' }, searchIn),
+      saga ? h('div', { class: 'bb-saga', title: saga.books.map((b) => b.name).join('\n') }, G.icon('link', 14), h('span', {}, `Compartida por los ${saga.books.length} libros de «${saga.name}».`)) : '', listBox,
+      h('div', { class: 'bb-foot' }, h('button', { class: 'btn sm block', type: 'button', onclick: () => editTemplate(null) }, G.icon('plus', 14), 'Nuevo tipo de perfil'), stateEl));
     function haystack(p) {
       let s = p.name.toLowerCase();
       for (const v of Object.values(p.values)) { if (typeof v === 'string') s += ' ' + v.toLowerCase(); else if (Array.isArray(v)) s += ' ' + v.filter((x) => typeof x === 'string').join(' ').toLowerCase(); }
@@ -84,29 +72,36 @@
     }
     function avatar(p, t) {
       const img = firstImage(p, t);
-      return img ? h('img', { class: 'av', src: img, alt: '' }) : h('span', { class: 'av ini', style: { background: t.color } }, nameOf(p).charAt(0).toUpperCase());
+      return img ? h('img', { class: 'av', src: img, alt: '' }) : h('span', { class: 'av ini', style: { color: t.color } }, nameOf(p).charAt(0).toUpperCase());
     }
     function firstImage(p, t) { const f = t.fields.find((x) => x.kind === 'image' && p.values[x.id]); return f ? p.values[f.id] : null; }
-    function summary(p, t) { const f = t.fields.find((x) => (x.kind === 'short' || x.kind === 'list') && p.values[x.id]); return f ? p.values[f.id] : (t.name); }
+    function summary(p, t) { const f = t.fields.find((x) => (x.kind === 'short' || x.kind === 'list') && p.values[x.id]); return f ? p.values[f.id] : ''; }
+    // Los tipos son los títulos de la lista: «Todos» los abre a la vez y elegir uno deja abierto solo ese.
     function renderListItems() {
+      const top = listBox.scrollTop;
       G.clear(listBox);
-      const t = sel.typeId === 'all' ? null : typeById(sel.typeId);
-      const items = data.profiles.filter((p) => (!t || p.typeId === t.id) && (!query || haystack(p).includes(query))).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'es', { sensitivity: 'base' }));
-      if (!items.length) {
-        listBox.appendChild(h('div', { class: 'empty' }, h('div', { class: 'strong' }, query ? 'Sin resultados' : t ? `Aún no hay ${t.name.toLowerCase()}s` : 'La biblia está vacía'),
-          h('p', {}, query ? 'Prueba con otra palabra.' : 'Crea el primer perfil para empezar a ordenar tu historia.'), query ? null : h('button', { class: 'btn sm primary', type: 'button', onclick: () => newProfile() }, G.icon('plus', 14), 'Crear perfil')));
-        return;
+      const all = sel.typeId === 'all';
+      const pickType = (id) => () => { sel.typeId = id; renderAll(); };
+      const found = data.profiles.filter((p) => !query || haystack(p).includes(query)).sort((a, b) => nameOf(a).localeCompare(nameOf(b), 'es', { sensitivity: 'base' }));
+      listBox.appendChild(h('button', { class: 'bb-type' + (all ? ' active' : ''), type: 'button', 'aria-pressed': String(all), onclick: pickType('all') }, h('span', { class: 'grow ellip' }, 'Todos'), h('span', { class: 'dim' }, String(found.length))));
+      const empty = (t) => h('div', { class: 'empty' }, h('div', { class: 'strong' }, query ? 'Sin resultados' : t ? `Aún no hay ${t.name.toLowerCase()}s` : 'La biblia está vacía'),
+        h('p', {}, query ? 'Prueba con otra palabra.' : 'Crea el primer perfil para empezar a ordenar tu historia.'), query ? null : h('button', { class: 'btn sm primary', type: 'button', onclick: () => newProfile() }, G.icon('plus', 14), 'Crear perfil'));
+      if (all && !found.length) listBox.appendChild(empty(null));
+      for (const t of data.types) {
+        const items = found.filter((p) => p.typeId === t.id), open = sel.typeId === t.id;
+        if (query && !items.length && !open) continue;
+        listBox.appendChild(h('button', { class: 'bb-type' + (open ? ' active' : ''), type: 'button', 'aria-pressed': String(open), onclick: pickType(t.id) },
+          h('span', { class: 'tdot', style: { background: t.color } }), h('span', { class: 'grow ellip' }, t.name), h('span', { class: 'dim' }, String(items.length))));
+        if (open && !items.length) listBox.appendChild(empty(t));
+        if (open || all) for (const p of items) {
+          listBox.appendChild(h('button', { class: 'bb-item' + (sel.profileId === p.id ? ' active' : ''), type: 'button', 'aria-current': sel.profileId === p.id ? 'true' : null, 'data-id': p.id, onclick: () => { sel.profileId = p.id; renderList(); renderEditor(); } },
+            avatar(p, t), h('div', { class: 'col grow', style: { minWidth: 0 } }, h('span', { class: 'bb-iname ellip' }, nameOf(p)), summary(p, t) ? h('span', { class: 'dim ellip' }, String(summary(p, t)).slice(0, 60)) : null)));
+        }
       }
-      for (const p of items) {
-        const pt = typeById(p.typeId);
-        listBox.appendChild(h('button', { class: 'bb-item' + (sel.profileId === p.id ? ' active' : ''), type: 'button', role: 'listitem', 'data-id': p.id, onclick: () => { sel.profileId = p.id; renderList(); renderEditor(); } },
-          avatar(p, pt), h('div', { class: 'col grow', style: { minWidth: 0 } }, h('span', { class: 'strong ellip' }, nameOf(p)), h('span', { class: 'dim ellip' }, (sel.typeId === 'all' ? pt.name + ' · ' : '') + String(summary(p, pt)).slice(0, 60)))));
-      }
+      listBox.scrollTop = top;
     }
     function renderList() {
       const t = sel.typeId === 'all' ? null : typeById(sel.typeId);
-      listTitle.textContent = t ? t.name : 'Perfiles';
-      G.clear(typeFilter); typeFilter.append(h('option', { value: 'all' }, 'Todos'), data.types.map((x) => h('option', { value: x.id }, x.name))); typeFilter.value = sel.typeId;
       tmplBtn.hidden = !t;
       newBtn.lastChild.textContent = t ? 'Nuevo ' + t.name.toLowerCase() : 'Nuevo perfil';
       renderListItems();
@@ -123,9 +118,9 @@
       G.menu(newBtn, data.types.map((t) => ({ label: t.name, onClick: () => make(t) })), { align: 'right' });
     }
     function touch(p) { p.updated = now(); saver.touch(); }
-    const refreshList = G.debounce(() => { renderTypes(); renderListItems(); }, 120);
+    const refreshList = G.debounce(renderListItems, 120);
     async function deleteProfile(p) {
-      if (!(await G.confirm({ title: 'Eliminar «' + nameOf(p) + '»', message: 'Se eliminará este perfil y sus vínculos con otros perfiles. También desaparecerá del mapa de ideas.', confirmLabel: 'Eliminar perfil', danger: true }))) return;
+      if (!(await G.confirm({ title: 'Eliminar «' + nameOf(p) + '»', message: 'Se eliminará este perfil y sus vínculos con otros perfiles. También desaparecerá del mapa de ideas' + (saga ? ' y de todos los libros de la saga.' : '.'), confirmLabel: 'Eliminar perfil', danger: true }))) return;
       data.profiles = data.profiles.filter((x) => x.id !== p.id);
       for (const o of data.profiles) { const ot = typeById(o.typeId); for (const f of ot.fields) if (f.kind === 'relation' && Array.isArray(o.values[f.id])) o.values[f.id] = o.values[f.id].filter((id) => id !== p.id); }
       sel.profileId = null; saver.touch(); renderAll();
@@ -210,6 +205,23 @@
         default: { const i = h('input', { class: 'input', type: 'text', maxlength: 300, spellcheck: 'true', lang: 'es', value: typeof v === 'string' ? v : '' }); i.addEventListener('input', () => set(i.value)); return i; }
       }
     }
+    async function startInterview(p) {
+      const n = await G.interview(nameOf(p), {
+        others: data.profiles.filter((x) => x.id !== p.id && x.name.trim() && G.isPerson(typeById(x.typeId))).map((x) => x.name.trim()),
+        done: (p.interview || []).map((x) => x.q), add: (x) => { (p.interview = p.interview || []).push(x); touch(p); },
+      });
+      if (n && sel.profileId === p.id) renderEditor();
+    }
+    function interviewBlock(p) {
+      if (!Array.isArray(p.interview) || !p.interview.length) return null;
+      return h('div', { class: 'bb-back' }, h('div', { class: 'lbl' }, 'Entrevista'), p.interview.map((x) => {
+        const ta = h('textarea', { class: 'textarea', rows: 2, spellcheck: 'true', lang: 'es', 'aria-label': x.q }, x.a); ta.addEventListener('input', () => { x.a = ta.value; touch(p); autosize(ta); }); requestAnimationFrame(() => autosize(ta));
+        return h('div', { class: 'iv-item' }, h('div', { class: 'row' }, h('span', { class: 'lbl' }, x.q), h('button', { class: 'ibtn sm', type: 'button', 'aria-label': 'Quitar esta respuesta', title: 'Quitar esta respuesta', onclick: () => {
+          const i = p.interview.indexOf(x); p.interview.splice(i, 1); touch(p); renderEditor();
+          G.toast('Respuesta quitada.', { action: { label: 'Deshacer', fn: () => { p.interview.splice(i, 0, x); touch(p); renderEditor(); } } });
+        } }, G.icon('close', 12))), ta);
+      }));
+    }
     function renderEditor() {
       G.clear(colEdit);
       const p = sel.profileId && profById(sel.profileId);
@@ -231,7 +243,7 @@
       const mapBtn = h('button', { class: 'btn sm', type: 'button', onclick: () => G.go('map', { focus: p.id }) }, G.icon('network', 14), 'Ver en el mapa');
       const more = h('button', { class: 'ibtn', type: 'button', 'aria-label': 'Más acciones', onclick: () => G.menu(more, [{ label: 'Duplicar perfil', icon: 'copy', onClick: () => duplicateProfile(p) }, { separator: true }, { label: 'Eliminar perfil', icon: 'trash', danger: true, onClick: () => deleteProfile(p) }], { align: 'right' }) }, G.icon('more', 18));
       colEdit.appendChild(h('div', { class: 'bb-card' },
-        h('div', { class: 'bb-ehead' }, avatar(p, t), h('div', { class: 'col grow gap-4', style: { minWidth: 0 } }, name, h('div', { class: 'row wrap' }, h('span', { class: 'tdot', style: { background: t.color } }), typeSel)), mapBtn, more),
+        h('div', { class: 'bb-ehead' }, avatar(p, t), h('div', { class: 'col grow gap-4', style: { minWidth: 0 } }, name, h('div', { class: 'row wrap' }, h('span', { class: 'tdot', style: { background: t.color } }), typeSel)), h('div', { class: 'row' }, G.isPerson(t) ? h('button', { class: 'btn sm', type: 'button', onclick: () => startInterview(p) }, G.icon('comment', 14), 'Entrevistar') : null, mapBtn, more)),
         h('div', { class: 'bb-fields' }, t.fields.map((f) => {
           const ctl = fieldControl(p, f);
           const id = 'bf-' + f.id;
@@ -239,11 +251,13 @@
           if (focusable) focusable.id = id;
           return h('div', { class: 'bb-field' + (['long', 'tags', 'relation', 'image'].includes(f.kind) ? ' wide' : '') }, h('label', { class: 'lbl', for: focusable ? id : null }, f.label), ctl);
         })),
+        interviewBlock(p),
         (() => {
           const back = data.profiles.filter((o) => o.id !== p.id && typeById(o.typeId).fields.some((f) => f.kind === 'relation' && (o.values[f.id] || []).includes(p.id)));
           if (!back.length) return null;
           return h('div', { class: 'bb-back' }, h('div', { class: 'lbl' }, 'Vinculado desde'), h('div', { class: 'tags' }, back.map((o) => h('span', { class: 'chip link-chip' }, h('span', { class: 'dot', style: { background: typeById(o.typeId).color } }), h('button', { type: 'button', class: 'chip-name', onclick: () => { sel.typeId = sel.typeId === 'all' ? 'all' : o.typeId; sel.profileId = o.id; renderAll(); } }, nameOf(o))))));
         })(),
+        G.appearancesBlock(pid, data, p),
         h('div', { class: 'dim', style: { padding: '8px 0 24px' } }, 'Creado ' + G.fmtDate(p.created) + ' · editado ' + G.fmtDate(p.updated))));
     }
 
@@ -311,7 +325,7 @@
       saver.touch(); renderAll();
     }
 
-    function renderAll() { renderTypes(); renderList(); renderEditor(); }
+    function renderAll() { renderList(); renderEditor(); }
     renderAll();
     return { destroy() { saver.destroy(); refreshList.cancel(); } };
   };
