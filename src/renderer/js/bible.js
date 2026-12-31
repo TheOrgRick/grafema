@@ -34,7 +34,8 @@
 
   G.views.bible = async function bibleView(container, params) {
     const pid = G.state.project.id;
-    let data = (await G.call('bible:read', { projectId: pid })).data;
+    const loaded = await G.call('bible:read', { projectId: pid }), saga = loaded.saga;
+    let data = loaded.data;
     let seeded = false;
     if (!data) { data = G.bibleDefaults(); seeded = true; }
     data = normalize(data);
@@ -54,7 +55,6 @@
     container.className = 'bb';
     container.append(colList, colEdit);
 
-    // ------------------------------------------------------------ tipos
     // ------------------------------------------------------------ lista
     const searchIn = h('input', { class: 'input sm', type: 'search', placeholder: 'Buscar en la biblia…', 'aria-label': 'Buscar perfiles' });
     searchIn.addEventListener('input', () => { query = searchIn.value.trim().toLowerCase(); renderListItems(); });
@@ -62,7 +62,8 @@
     const listTitle = h('h2', { class: 'strong grow ellip' }, 'Biblia');
     const newBtn = h('button', { class: 'btn sm primary', type: 'button', onclick: () => newProfile() }, G.icon('plus', 14), 'Nuevo');
     const tmplBtn = h('button', { class: 'ibtn sm', type: 'button', title: 'Editar la plantilla de este tipo', 'aria-label': 'Editar la plantilla de este tipo', onclick: () => editTemplate(typeById(sel.typeId)) }, G.icon('sliders', 16));
-    colList.append(h('div', { class: 'bb-head' }, listTitle, tmplBtn, newBtn), h('div', { class: 'bb-search' }, searchIn), listBox,
+    colList.append(h('div', { class: 'bb-head' }, listTitle, tmplBtn, newBtn), h('div', { class: 'bb-search' }, searchIn),
+      saga ? h('div', { class: 'bb-saga', title: saga.books.map((b) => b.name).join('\n') }, G.icon('link', 14), h('span', {}, `Compartida por los ${saga.books.length} libros de «${saga.name}».`)) : '', listBox,
       h('div', { class: 'bb-foot' }, h('button', { class: 'btn sm block', type: 'button', onclick: () => editTemplate(null) }, G.icon('plus', 14), 'Nuevo tipo de perfil'), stateEl));
     function haystack(p) {
       let s = p.name.toLowerCase();
@@ -119,7 +120,7 @@
     function touch(p) { p.updated = now(); saver.touch(); }
     const refreshList = G.debounce(renderListItems, 120);
     async function deleteProfile(p) {
-      if (!(await G.confirm({ title: 'Eliminar «' + nameOf(p) + '»', message: 'Se eliminará este perfil y sus vínculos con otros perfiles. También desaparecerá del mapa de ideas.', confirmLabel: 'Eliminar perfil', danger: true }))) return;
+      if (!(await G.confirm({ title: 'Eliminar «' + nameOf(p) + '»', message: 'Se eliminará este perfil y sus vínculos con otros perfiles. También desaparecerá del mapa de ideas' + (saga ? ' y de todos los libros de la saga.' : '.'), confirmLabel: 'Eliminar perfil', danger: true }))) return;
       data.profiles = data.profiles.filter((x) => x.id !== p.id);
       for (const o of data.profiles) { const ot = typeById(o.typeId); for (const f of ot.fields) if (f.kind === 'relation' && Array.isArray(o.values[f.id])) o.values[f.id] = o.values[f.id].filter((id) => id !== p.id); }
       sel.profileId = null; saver.touch(); renderAll();
@@ -204,6 +205,23 @@
         default: { const i = h('input', { class: 'input', type: 'text', maxlength: 300, spellcheck: 'true', lang: 'es', value: typeof v === 'string' ? v : '' }); i.addEventListener('input', () => set(i.value)); return i; }
       }
     }
+    async function startInterview(p) {
+      const n = await G.interview(nameOf(p), {
+        others: data.profiles.filter((x) => x.id !== p.id && x.name.trim() && G.isPerson(typeById(x.typeId))).map((x) => x.name.trim()),
+        done: (p.interview || []).map((x) => x.q), add: (x) => { (p.interview = p.interview || []).push(x); touch(p); },
+      });
+      if (n && sel.profileId === p.id) renderEditor();
+    }
+    function interviewBlock(p) {
+      if (!Array.isArray(p.interview) || !p.interview.length) return null;
+      return h('div', { class: 'bb-back' }, h('div', { class: 'lbl' }, 'Entrevista'), p.interview.map((x) => {
+        const ta = h('textarea', { class: 'textarea', rows: 2, spellcheck: 'true', lang: 'es', 'aria-label': x.q }, x.a); ta.addEventListener('input', () => { x.a = ta.value; touch(p); autosize(ta); }); requestAnimationFrame(() => autosize(ta));
+        return h('div', { class: 'iv-item' }, h('div', { class: 'row' }, h('span', { class: 'lbl' }, x.q), h('button', { class: 'ibtn sm', type: 'button', 'aria-label': 'Quitar esta respuesta', title: 'Quitar esta respuesta', onclick: () => {
+          const i = p.interview.indexOf(x); p.interview.splice(i, 1); touch(p); renderEditor();
+          G.toast('Respuesta quitada.', { action: { label: 'Deshacer', fn: () => { p.interview.splice(i, 0, x); touch(p); renderEditor(); } } });
+        } }, G.icon('close', 12))), ta);
+      }));
+    }
     function renderEditor() {
       G.clear(colEdit);
       const p = sel.profileId && profById(sel.profileId);
@@ -225,7 +243,7 @@
       const mapBtn = h('button', { class: 'btn sm', type: 'button', onclick: () => G.go('map', { focus: p.id }) }, G.icon('network', 14), 'Ver en el mapa');
       const more = h('button', { class: 'ibtn', type: 'button', 'aria-label': 'Más acciones', onclick: () => G.menu(more, [{ label: 'Duplicar perfil', icon: 'copy', onClick: () => duplicateProfile(p) }, { separator: true }, { label: 'Eliminar perfil', icon: 'trash', danger: true, onClick: () => deleteProfile(p) }], { align: 'right' }) }, G.icon('more', 18));
       colEdit.appendChild(h('div', { class: 'bb-card' },
-        h('div', { class: 'bb-ehead' }, avatar(p, t), h('div', { class: 'col grow gap-4', style: { minWidth: 0 } }, name, h('div', { class: 'row wrap' }, h('span', { class: 'tdot', style: { background: t.color } }), typeSel)), h('div', { class: 'row' }, mapBtn, more)),
+        h('div', { class: 'bb-ehead' }, avatar(p, t), h('div', { class: 'col grow gap-4', style: { minWidth: 0 } }, name, h('div', { class: 'row wrap' }, h('span', { class: 'tdot', style: { background: t.color } }), typeSel)), h('div', { class: 'row' }, G.isPerson(t) ? h('button', { class: 'btn sm', type: 'button', onclick: () => startInterview(p) }, G.icon('comment', 14), 'Entrevistar') : null, mapBtn, more)),
         h('div', { class: 'bb-fields' }, t.fields.map((f) => {
           const ctl = fieldControl(p, f);
           const id = 'bf-' + f.id;
@@ -233,6 +251,7 @@
           if (focusable) focusable.id = id;
           return h('div', { class: 'bb-field' + (['long', 'tags', 'relation', 'image'].includes(f.kind) ? ' wide' : '') }, h('label', { class: 'lbl', for: focusable ? id : null }, f.label), ctl);
         })),
+        interviewBlock(p),
         (() => {
           const back = data.profiles.filter((o) => o.id !== p.id && typeById(o.typeId).fields.some((f) => f.kind === 'relation' && (o.values[f.id] || []).includes(p.id)));
           if (!back.length) return null;

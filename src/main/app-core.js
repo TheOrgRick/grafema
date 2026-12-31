@@ -11,6 +11,7 @@ const Exporter = require('./exporter');
 const Templates = require('../shared/templates');
 const ProjectFile = require('./projectfile');
 const Typography = require('../shared/typography');
+const { mergeBibles, newest, repeated } = require('./saga');
 const { createHistory } = require('./history');
 
 const MAX_DOCX_BYTES = 60 * 1024 * 1024;
@@ -109,6 +110,7 @@ function createCore(opts) {
       export: p.export && typeof p.export === 'object' && JSON.stringify(p.export).length < 10000 ? p.export : {},
       lastChapter: S.isId(p.lastChapter) ? p.lastChapter : null,
       lastMap: S.isId(p.lastMap) ? p.lastMap : null,
+      saga: p.saga && S.isId(p.saga.id) ? { id: p.saga.id, name: clip(p.saga.name, 80, 'Saga') || 'Saga' } : null,
       origin: S.isId(p.origin) ? p.origin : null, // id del proyecto del que se importó: reconoce el mismo proyecto entre equipos
     };
   }
@@ -164,11 +166,28 @@ function createCore(opts) {
     return out;
   }
 
+  // ---------- biblia (compartida entre los libros de una saga) ----------
+  const bibleFile = (pid) => path.join(projDir(pid), 'bible.json');
+  function sagaBooks(sagaId) {
+    if (!sagaId || !fs.existsSync(projectsRoot())) return [];
+    const out = [];
+    for (const id of fs.readdirSync(projectsRoot())) { if (!S.isId(id)) continue; try { const p = readProject(id); if (p.saga && p.saga.id === sagaId) out.push(p); } catch (_) { /* proyecto dañado: se omite */ } }
+    return out;
+  }
+  const bookIds = (p) => [p.id, ...(p.saga ? sagaBooks(p.saga.id).map((b) => b.id).filter((id) => id !== p.id) : [])];
+  const readBible = (pid) => newest(bookIds(readProject(pid)).map((id) => S.readJson(bibleFile(id), null).value));
+  function writeBible(ids, data, shared) {
+    if (!shared) return S.writeAtomic(bibleFile(ids[0]), sizeCheckJson(data, 'la biblia'), { backup: true });
+    const rev = Math.max(0, ...ids.map((id) => (S.readJson(bibleFile(id), null).value || {}).rev || 0)) + 1;
+    const json = sizeCheckJson(Object.assign({}, data, { rev }), 'la biblia');
+    for (const id of ids) S.writeAtomic(bibleFile(id), json, { backup: true });
+  }
+
   // Biblia y mapas que el exportador necesita (solo se leen si se pidieron).
   function exportExtra(p, options) {
     const o = options || {};
     const extra = { bible: null, maps: [] };
-    if (o.bible || o.maps) extra.bible = S.readJson(path.join(projDir(p.id), 'bible.json'), null).value;
+    if (o.bible || o.maps) extra.bible = readBible(p.id);
     if (o.maps) {
       for (const m of listMaps(p.id)) extra.maps.push({ id: m.id, name: m.name, data: readMapFile(p.id, m.id) });
     }
@@ -264,7 +283,7 @@ function createCore(opts) {
       return { token: held.token, exists: Object.assign({ id: mine.id }, brief(mine)), file: brief(normalizeProject(u.project)) };
     }
     const id = S.newId();
-    const p = normalizeProject(Object.assign({}, u.project, { id, origin }));
+    const p = normalizeProject(Object.assign({}, u.project, { id, origin, saga: null })); // la saga vive en este equipo; el archivo trae su copia de la biblia
     const warnings = u.warnings.slice();
     // Siempre se crea un proyecto nuevo: importar nunca pisa ni mezcla proyectos existentes.
     if (mine) p.name = clip(p.name + ' (importado)', 80, p.name);
@@ -399,7 +418,7 @@ function createCore(opts) {
               id: p.id, name: p.name, author: p.author, genre: p.genre, icon: p.icon, color: p.color, description: p.description, created: p.created, updated: p.updated,
               chapters: p.chapters.length, words: totalWords(p),
               profiles: bible && Array.isArray(bible.profiles) ? bible.profiles.length : 0,
-              links,
+              links, saga: p.saga,
             });
           } catch (_) { /* proyecto dañado: se omite */ }
         }
@@ -646,12 +665,45 @@ function createCore(opts) {
     'backup:now': async () => ({ last: runBackup() }),
 
     // --- biblia y mapa ---
-    'bible:read': async (d) => ({ data: S.readJson(path.join(projDir(d && d.projectId), 'bible.json'), null).value }),
+    'bible:read': async (d) => {
+      const p = readProject(d && d.projectId);
+      return { data: readBible(p.id), saga: p.saga ? { name: p.saga.name, books: sagaBooks(p.saga.id).map((b) => ({ id: b.id, name: b.name })) } : null };
+    },
+    // Une dos proyectos en una saga. Si alguno ya está en una, el otro entra a ella; dos sagas distintas no se mezclan.
+    'saga:join': async (d) => {
+      const a = readProject(d && d.projectId), b = readProject(d && d.withProjectId);
+      if (a.id === b.id) throw new AppError('BAD_DATA', 'Elige otro proyecto.');
+      if (a.saga && b.saga) throw new AppError('IN_SAGA', a.saga.id === b.saga.id ? 'Ya están en la misma saga.' : 'Ese proyecto ya está en otra saga. Sácalo primero de ella.');
+      const name = clip(d.name, 80, '');
+      if (!a.saga && !b.saga && !name) throw new AppError('NAME_REQUIRED', 'Escribe un nombre para la saga.', 'name');
+      const saga = a.saga || b.saga || { id: S.newId(), name };
+      const merged = mergeBibles(readBible(a.id), readBible(b.id));
+      const ids = [...new Set([...bookIds(a), ...bookIds(b)])];
+      if (merged) writeBible(ids, merged, true);
+      for (const p of [a, b]) if (!p.saga) { p.saga = saga; writeProject(p, false); }
+      return { project: readProject(a.id), repeated: repeated(merged) };
+    },
+    // Al salir, el libro conserva su copia de la biblia. Una saga de un solo libro se deshace.
+    'saga:leave': async (d) => {
+      const p = readProject(d && d.projectId);
+      if (!p.saga) return { project: p };
+      const rest = sagaBooks(p.saga.id).filter((b) => b.id !== p.id), bible = readBible(p.id);
+      if (bible) S.writeAtomic(bibleFile(p.id), JSON.stringify(bible), { backup: true });
+      for (const x of rest.length === 1 ? [p, rest[0]] : [p]) { x.saga = null; writeProject(x, false); }
+      return { project: readProject(p.id) };
+    },
+    'saga:rename': async (d) => {
+      const p = readProject(d && d.projectId), name = clip(d.name, 80, '');
+      if (!p.saga) throw new AppError('NO_SAGA', 'Este proyecto no está en una saga.');
+      if (!name) throw new AppError('NAME_REQUIRED', 'Escribe un nombre para la saga.', 'name');
+      for (const b of sagaBooks(p.saga.id)) { b.saga.name = name; writeProject(b, false); }
+      return { project: readProject(p.id) };
+    },
     'bible:write': async (d) => {
-      const dir = projDir(d && d.projectId);
+      const p = readProject(d && d.projectId);
       const data = d && d.data;
       if (!data || typeof data !== 'object' || !Array.isArray(data.types) || !Array.isArray(data.profiles)) throw new AppError('BAD_DATA', 'Los datos de la biblia no son válidos.');
-      S.writeAtomic(path.join(dir, 'bible.json'), sizeCheckJson(data, 'la biblia'), { backup: true });
+      writeBible(bookIds(p), data, !!p.saga);
       return {};
     },
     // Partes opcionales del proyecto (recortes…): extra/<parte>.json
@@ -730,7 +782,7 @@ function createCore(opts) {
     },
     'export:sources': async (d) => {
       const pid = d && d.projectId; projDir(pid);
-      const bible = S.readJson(path.join(projDir(pid), 'bible.json'), null).value;
+      const bible = readBible(pid);
       return {
         types: bible && Array.isArray(bible.types) ? bible.types.map((t) => ({ id: t.id, name: t.name, color: t.color })) : [],
         profiles: bible && Array.isArray(bible.profiles) ? bible.profiles.map((x) => ({ id: x.id, typeId: x.typeId, name: x.name })) : [],

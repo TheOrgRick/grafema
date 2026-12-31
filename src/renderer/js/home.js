@@ -92,6 +92,7 @@
       { label: 'Guardar copia (.grafema)', icon: 'save', onClick: () => G.saveProjectFile(p.id) },
       { separator: true },
       { label: 'Editar datos', icon: 'edit', onClick: () => editProject(p) },
+      { label: p.saga ? 'Saga «' + p.saga.name + '»' : 'Unir a una saga', icon: 'link', onClick: async () => { if (await G.sagaDialog(p, projects)) await reload(); } },
       { label: 'Cambiar icono', icon: 'image', onClick: () => changeIcon(p) },
       { label: 'Eliminar', icon: 'trash', danger: true, onClick: () => deleteProject(p) },
     ], { align: 'right' });
@@ -140,7 +141,7 @@
           h('div', { class: 'proj-grid' }, projects.map((p) => {
             const menuBtn = h('button', { class: 'ibtn', type: 'button', 'aria-label': 'Más acciones de ' + p.name, onclick: (e) => { e.stopPropagation(); openMenu(menuBtn, p); } }, G.icon('more', 18));
             return h('article', { class: 'proj-card', tabindex: '0', role: 'button', 'aria-label': 'Abrir ' + p.name, onclick: () => G.openProject(p.id, 'editor'), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) G.openProject(p.id, 'editor'); } },
-              G.storyTile(p), h('div', { class: 'pc-name' }, h('h3', { class: 'proj-name ellip' }, p.name), h('span', { class: 'dim ellip' }, p.author)),
+              G.storyTile(p), h('div', { class: 'pc-name' }, h('h3', { class: 'proj-name ellip' }, p.name), h('span', { class: 'dim ellip' }, [p.author, p.saga && 'Saga ' + p.saga.name].filter(Boolean).join(' · '))),
               h('span', { class: 'ellip' }, p.genre || 'Sin género'), h('span', { class: 'pc-n' }, G.fmt(p.chapters)), h('span', { class: 'pc-n' }, G.fmt(p.words)), h('span', { class: 'pc-n pc-d' }, G.fmtDate(p.updated)), menuBtn);
           }))));
       }
