@@ -54,6 +54,16 @@ function readJson(file, fallback) {
   return { value: fallback, recovered: false, corrupt: true };
 }
 
+// Mueve un archivo o carpeta dentro del mismo disco; reintenta si el antivirus o el indexador lo bloquea un momento.
+function move(from, to) {
+  for (let i = 0; ; i++) {
+    try { fs.renameSync(from, to); return; } catch (e) {
+      if (i >= 8 || !['EPERM', 'EBUSY', 'EACCES'].includes(e.code)) throw e;
+      sleep(25 * (i + 1));
+    }
+  }
+}
+
 function rmrf(p) { fs.rmSync(p, { recursive: true, force: true, maxRetries: 5, retryDelay: 50 }); }
 
-module.exports = { isId, newId, ensureDir, writeAtomic, readJson, rmrf };
+module.exports = { isId, newId, ensureDir, writeAtomic, readJson, move, rmrf };

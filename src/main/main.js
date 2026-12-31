@@ -232,6 +232,11 @@ app.whenReady().then(() => {
   }
   createWindow();
   applySpell(core.getConfig().spell);
+  // Respaldo automático: poco después de abrir y cada 30 minutos (solo escribe lo que cambió).
+  let lastError = '';
+  const backup = () => { const r = core.runBackup(); if (r.error && r.error !== lastError) send('backup:error', r.error); lastError = r.error; };
+  setTimeout(backup, 20000).unref();
+  setInterval(backup, 30 * 60 * 1000).unref();
   const startFile = grafemaArg(process.argv);
   if (startFile) openProjectFile(startFile).catch((e) => log('open-file', e));
 });

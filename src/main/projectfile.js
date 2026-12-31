@@ -9,7 +9,7 @@
 //   extra/<parte>.json    -> línea de tiempo y árbol familiar (si existen)
 //   chapters/<id>.docx    -> un .docx por capítulo (se puede abrir con Word si se renombra a .zip)
 //
-// No contiene rutas ni datos del sistema operativo, así que el mismo archivo sirve en Windows y en Android.
+// No contiene rutas ni datos del sistema operativo, así que el mismo archivo sirve en cualquier equipo.
 const fs = require('fs');
 const path = require('path');
 const { createZip, readZip } = require('./zip');
