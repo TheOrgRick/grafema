@@ -20,7 +20,7 @@ fs.writeFileSync(idx, fs.readFileSync(idx, 'utf8').replace(/\.\.\/shared\//g, 's
 // Núcleo (sin nada de Electron): mismas carpetas que en el proyecto para que sus require() funcionen igual.
 const node = path.join(www, 'nodejs');
 fs.mkdirSync(path.join(node, 'src/main'), { recursive: true });
-for (const f of ['app-core', 'store', 'errors', 'docx', 'xml', 'zip', 'exporter', 'maprender', 'projectfile']) {
+for (const f of ['app-core', 'store', 'errors', 'docx', 'xml', 'zip', 'exporter', 'maprender', 'projectfile', 'saga']) {
   cp(path.join(root, 'src/main', f + '.js'), path.join(node, 'src/main', f + '.js'));
 }
 cp(path.join(root, 'src/shared'), path.join(node, 'src/shared'));

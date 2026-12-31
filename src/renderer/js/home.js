@@ -89,6 +89,7 @@
       { label: 'Guardar copia (.grafema)', icon: 'save', onClick: () => G.saveProjectFile(p.id) },
       { separator: true },
       { label: 'Editar datos', icon: 'edit', onClick: () => editProject(p) },
+      { label: p.saga ? 'Saga «' + p.saga.name + '»' : 'Unir a una saga', icon: 'link', onClick: async () => { if (await G.sagaDialog(p, projects)) await reload(); } },
       { label: 'Eliminar', icon: 'trash', danger: true, onClick: () => deleteProject(p) },
     ], { align: 'right' });
 
@@ -139,7 +140,7 @@
           const menuBtn = h('button', { class: 'ibtn sm', type: 'button', 'aria-label': 'Más acciones de ' + p.name, onclick: (e) => { e.stopPropagation(); openMenu(menuBtn, p); } }, G.icon('more', 16));
           return h('article', { class: 'proj-card', tabindex: '0', role: 'button', 'aria-label': 'Abrir ' + p.name, onclick: () => G.openProject(p.id, 'editor'), onkeydown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) G.openProject(p.id, 'editor'); } },
             h('div', { class: 'row' }, h('h3', { class: 'proj-name ellip grow' }, p.name), menuBtn),
-            h('div', { class: 'row wrap' }, p.genre ? h('span', { class: 'badge' }, p.genre) : null, h('span', { class: 'dim' }, p.author)),
+            h('div', { class: 'row wrap' }, p.genre ? h('span', { class: 'badge' }, p.genre) : null, p.saga ? h('span', { class: 'badge' }, p.saga.name) : null, h('span', { class: 'dim' }, p.author)),
             h('div', { class: 'proj-stats' }, h('span', {}, G.fmt(p.words) + ' palabras'), h('span', {}, p.chapters + ' cap.'), h('span', {}, p.profiles + ' perfiles')),
             h('div', { class: 'dim' }, 'Editado ' + G.fmtDate(p.updated)));
         }));
