@@ -80,7 +80,7 @@ h1, h2, h3, h4, p { margin: 0; }
 .titlebar .brand { display: flex; align-items: center; gap: 10px; }
 .titlebar button, .titlebar input { -webkit-app-region: no-drag; }
 
-.nav { flex: none; width: var(--nav-w); background: var(--bg); display: flex; flex-direction: column; padding: 10px 12px 12px; gap: 2px; border-right: 1px solid var(--line); transition: width var(--ease); overflow: hidden; }
+.nav { flex: none; width: var(--nav-w); background: var(--bg); display: flex; flex-direction: column; padding: 10px 12px 12px; gap: 2px; border-right: 1px solid var(--line); transition: width var(--ease); overflow: hidden auto; scrollbar-width: none; }
 .nav.collapsed { width: var(--nav-w-c); padding: 8px 4px 12px; }
 .nav-item { position: relative; display: flex; align-items: center; gap: 12px; height: 42px; flex: none; padding: 0 12px; border: 0; border-radius: var(--r); background: transparent; color: var(--text-2); text-align: left; white-space: nowrap; width: 100%; transition: background var(--ease), color var(--ease); }
 .nav.collapsed .nav-item { padding: 0; justify-content: center; }

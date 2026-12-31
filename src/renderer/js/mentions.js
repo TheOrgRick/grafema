@@ -22,11 +22,12 @@
     return box;
   };
 
-  // ctx: { scroller, pid, getEd, flatten, locate }
+  // ctx: { scroller, chapterId, pid, getEd, flatten, locate }
   G.liveBible = function liveBible(ctx) {
     let bible = null, find = null, hits = [], timer = 0, hover = 0, card = null, shown = null, dead = false;
     const on = () => G.state.config.mentions !== false;
     const profile = (id) => bible.profiles.find((p) => p.id === id), typeOf = (p) => bible.types.find((t) => t.id === p.typeId);
+    let changes = []; G.call('extra:read', { projectId: ctx.pid, part: 'changes' }).then((r) => { changes = (r.data && r.data.items) || []; }).catch(() => { /* la tarjeta muestra la ficha sin cambios */ });
     G.call('bible:read', { projectId: ctx.pid }).then((r) => { if (dead) return; bible = r.data; find = M.finder(bible); scan(); }).catch((e) => G.toast('No se pudo abrir la biblia: ' + G.errMsg(e), { kind: 'err' }));
 
     const clear = () => { hits = []; if (HL) CSS.highlights.delete('g-bible'); };
@@ -47,7 +48,9 @@
         const s = f.kind === 'relation' ? [].concat(v).map((id) => (profile(id) || {}).name).filter(Boolean).join(', ') : f.kind === 'check' ? (v ? 'Sí' : '') : Array.isArray(v) ? v.join(', ') : String(v);
         if (s.trim()) out.push([f.label, s.trim()]);
       }
-      return out.slice(0, 5);
+      // Cómo está en este capítulo: lo que cambió manda sobre la ficha y va primero.
+      const now = [...window.GrafemaStory.stateAt(changes, p.id, G.state.project.chapters.map((c) => c.id), ctx.chapterId())];
+      return [...now, ...out.filter(([k]) => !now.some(([x]) => x === k))].slice(0, 6);
     }
     function body(p) {
       const t = typeOf(p), n = hits.filter((x) => x.id === p.id).length, img = t.fields.filter((f) => f.kind === 'image').map((f) => p.values && p.values[f.id]).find((v) => typeof v === 'string' && v.startsWith('data:image/')), rows = facts(p, t);

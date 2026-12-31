@@ -16,6 +16,7 @@ const { mergeBibles, newest, repeated } = require('./saga');
 const { createHistory } = require('./history');
 const { buildEpub, coverImage } = require('./epub');
 const TextSearch = require('../shared/textsearch');
+const Reader = require('./reader');
 
 const MAX_DOCX_BYTES = 60 * 1024 * 1024;
 const MAX_JSON_BYTES = 40 * 1024 * 1024;
@@ -886,6 +887,33 @@ function createCore(opts) {
       S.writeAtomic(out, buildEpub(p, o, list, o.cover ? coverImage(S.readJson(extraFile(p.id, 'cover'), null).value) : null));
       lastExported = out;
       return { path: out };
+    },
+    // --- lectores beta ---
+    'readers:export': async (d) => {
+      const p = readProject(d && d.projectId), reader = Reader.clip(d.reader, 80), o = Exporter.sanitizeOptions(p, { name: authorName() }, p.export);
+      if (!reader) throw new AppError('NAME_REQUIRED', 'Escribe el nombre de quien va a leer.', 'reader');
+      const list = loadChaptersWithModels(p, Array.isArray(d.chapterIds) ? d.chapterIds : null);
+      if (!list.length) throw new AppError('NO_CHAPTERS', 'Elige al menos un capítulo.');
+      const file = await deps.dialog.save({ title: 'Guardar copia para ' + reader, defaultPath: safeFileName(`${o.title} - copia para ${reader}`, 'copia') + '.html', filters: [{ name: 'Página para leer (*.html)', extensions: ['html'] }] });
+      if (!file) return { canceled: true };
+      const out = /\.html?$/i.test(file) ? file : file + '.html';
+      S.writeAtomic(out, Reader.buildReader(p, { title: o.title, author: o.author, reader, note: Reader.clip(d.note, 1000), questions: (Array.isArray(d.questions) ? d.questions : []).map((q) => Reader.clip(q, 300)).filter(Boolean).slice(0, 30) }, list));
+      lastExported = out;
+      return { path: out };
+    },
+    'readers:import': async (d) => {
+      const p = readProject(d && d.projectId);
+      const files = await deps.dialog.open({ title: 'Añadir comentarios de lectores', properties: ['openFile', 'multiSelections'], filters: [{ name: 'Comentarios de lectores (*.json)', extensions: ['json'] }] });
+      if (!files || !files.length) return { canceled: true };
+      const readers = [], issues = [];
+      for (const f of files) {
+        const name = path.basename(f); let r = null;
+        try { if (fs.statSync(f).size <= 20 * 1024 * 1024) r = Reader.parseReader(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, '')); } catch (_) { /* se avisa abajo */ }
+        if (!r) issues.push(`«${name}» no es un archivo de comentarios de Grafema.`);
+        else if (![p.id, p.origin].includes(r.project)) issues.push(`«${name}» es de otro libro.`);
+        else { delete r.project; readers.push(r); }
+      }
+      return { readers, issues };
     },
     'export:docx': async (d) => {
       const p = readProject(d && d.projectId);

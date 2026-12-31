@@ -14,7 +14,7 @@ const INVOKE = [
   'history:list', 'history:read', 'history:save', 'history:restore',
   'trash:projects', 'trash:restoreProject', 'trash:purgeProject', 'trash:restoreChapter', 'trash:purgeChapter',
   'backup:status', 'backup:choose', 'backup:off', 'backup:now',
-  'export:preview', 'export:sources', 'export:pdf', 'export:docx', 'export:epub',
+  'export:preview', 'export:sources', 'export:pdf', 'export:docx', 'export:epub', 'readers:export', 'readers:import',
   'window:setSize', 'spell:info', 'spell:setLanguages', 'app:pendingFile',
 ];
 const EVENTS = ['app:request-flush', 'spell:status', 'project:opened-file', 'backup:error'];

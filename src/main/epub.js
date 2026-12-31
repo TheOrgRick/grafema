@@ -44,9 +44,11 @@ function listHtml(blocks, i, level, note) {
   }
   return [s + `</${tag}>`, i];
 }
-function chapterHtml(ch, showTitle) {
+// `pre` distingue las notas cuando varios capítulos comparten página (copia para lectores).
+function chapterBody(ch, showTitle, pre) {
+  pre = pre || '';
   const m = DocModel.stripComments(DocModel.applyRevisions(ch.model, true)), byId = new Map((m.notes || []).map((n) => [n.id, n])), used = [];
-  const note = (id) => { if (!byId.has(id)) return ''; used.push(byId.get(id)); const n = used.length; return `<a epub:type="noteref" role="doc-noteref" id="r${n}" href="#n${n}"><sup>${n}</sup></a>`; };
+  const note = (id) => { if (!byId.has(id)) return ''; used.push(byId.get(id)); const n = used.length; return `<a epub:type="noteref" role="doc-noteref" id="${pre}r${n}" href="#${pre}n${n}"><sup>${n}</sup></a>`; };
   let s = showTitle ? `<h1>${esc(ch.title)}</h1>` : '', brk = false;
   for (let i = 0; i < m.blocks.length;) {
     const b = m.blocks[i];
@@ -55,9 +57,10 @@ function chapterHtml(ch, showTitle) {
     const text = runs(b.runs, note), cls = [text ? { center: 'c', right: 'r', justify: 'j' }[b.align] : 'blank', brk && 'break'].filter(Boolean).join(' ');
     s += `<${b.t}${cls ? ` class="${cls}"` : ''}>${text || '&#160;'}</${b.t}>`; brk = false; i++;
   }
-  if (used.length) s += `<section class="notes" epub:type="footnotes" role="doc-endnotes">${used.map((n, k) => `<aside epub:type="footnote" id="n${k + 1}"><p><a href="#r${k + 1}">${k + 1}.</a> ${n.runs ? runs(n.runs) : esc(n.text)}</p></aside>`).join('')}</section>`;
-  return page(ch.title, `<section epub:type="chapter" role="doc-chapter">${s}</section>`);
+  if (used.length) s += `<section class="notes" epub:type="footnotes" role="doc-endnotes">${used.map((n, k) => `<aside epub:type="footnote" id="${pre}n${k + 1}"><p><a href="#${pre}r${k + 1}">${k + 1}.</a> ${n.runs ? runs(n.runs) : esc(n.text)}</p></aside>`).join('')}</section>`;
+  return s;
 }
+const chapterHtml = (ch, showTitle) => page(ch.title, `<section epub:type="chapter" role="doc-chapter">${chapterBody(ch, showTitle)}</section>`);
 
 // opts: opciones de exportación ya saneadas. cover: { data: Buffer, type: 'image/jpeg' | 'image/png' } o null.
 function buildEpub(project, opts, chapters, cover) {
@@ -83,4 +86,4 @@ function coverImage(v) {
   const m = v && typeof v.image === 'string' && /^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(v.image);
   return m ? { type: m[1], data: Buffer.from(m[2], 'base64') } : null;
 }
-module.exports = { buildEpub, coverImage };
+module.exports = { buildEpub, chapterBody, coverImage };

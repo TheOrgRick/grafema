@@ -599,7 +599,7 @@
       else { clearPaint(); matches = []; mIdx = -1; fInfo.textContent = ''; focusEd(); }
     }
     cleanups.push(clearPaint);
-    bible = G.liveBible({ scroller, pid, getEd: () => ed, flatten, locate });
+    bible = G.liveBible({ chapterId: () => curId, scroller, pid, getEd: () => ed, flatten, locate });
     tools = G.writingTools({
       bible,
       container, scroller, pid, plus, getEd: () => ed, inEd, flatten, locate, afterEdit, focusEd, lastRange: () => lastRange,

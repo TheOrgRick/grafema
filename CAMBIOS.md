@@ -1,3 +1,14 @@
+# Herramientas para novelistas
+
+- **Escribir**: raya de diálogo, comillas y puntos suspensivos al teclear, revisor de diálogos, recortes, lectura en voz alta y capítulos que se ordenan arrastrando (botón de pluma del manuscrito).
+- **Biblia viva**: los nombres de tus fichas se reconocen en el texto, con su tarjeta y sus apariciones por capítulo. Entrevista al personaje, cambios a lo largo de la historia y biblia compartida entre los libros de una saga.
+- **Planear**: Escenas (tarjetas por capítulo), Misterio (pistas que se siembran y se revelan, con avisos), Tiempo y familia (línea de tiempo y árbol) y Metas (por día, por libro y racha).
+- **Revisar**: buscar y reemplazar en todo el libro (`Ctrl+Mayús+B`), repeticiones y muletillas.
+- **Compartir**: EPUB con portada y notas enlazadas, y copias para lectores beta que devuelven sus comentarios.
+- Código: los datos nuevos de cada proyecto están en `extra/<parte>.json` y viajan dentro del `.grafema`.
+
+---
+
 # Diseño nuevo
 
 - **Mismo estilo, más limpio**: negro, grises y amarillo, logo y rótulos de píxeles, cubos de alambre. La sección abierta se marca en gris con el icono amarillo; el amarillo queda para la acción principal y lo elegido.
