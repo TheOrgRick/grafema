@@ -4,7 +4,8 @@
   const G = window.G;
   const h = G.h;
   const SVGNS = 'http://www.w3.org/2000/svg';
-  const NW = 176, NH = 56, KMIN = 0.2, KMAX = 2.5;
+  const Geo = window.GrafemaMapGeom, dims = Geo.dims;
+  const { w: NW, h: NH } = Geo.SIZES.m, KMIN = 0.2, KMAX = 2.5;
   const COLORS = ['#FFD712', '#5BD68A', '#6CB6FF', '#FF8A65', '#C792EA', '#F06292', '#4DD0E1', '#B3B3B3'];
   const sv = (tag, attrs) => { const e = document.createElementNS(SVGNS, tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); return e; };
 
@@ -22,6 +23,7 @@
     const raw = mRes.data || {};
     let nodes = (raw.nodes || []).filter((n) => n && n.id && Number.isFinite(n.x) && Number.isFinite(n.y)).map((n) => Object.assign({ kind: 'note', title: '', notes: '', color: COLORS[0] }, n));
     let edges = (raw.edges || []).filter((e) => e && e.id && e.from && e.to);
+    let groups = Geo.cleanGroups(raw.groups).map((g) => Object.assign({ title: '', color: COLORS[0] }, g));
     const view = Object.assign({ x: 0, y: 0, k: 1 }, raw.view || {});
     let dirtyClean = false;
     // limpiar nodos de perfiles borrados y conexiones huérfanas
@@ -35,10 +37,15 @@
 
     const cleanups = [];
     function on(t, ev, fn, o) { t.addEventListener(ev, fn, o); cleanups.push(() => t.removeEventListener(ev, fn, o)); }
-    let sel = null; // {type:'node'|'edge', id}
+    let sel = null; // {type:'node'|'edge'|'group', id} o {type:'multi', ids}
     const hist = []; let hi = -1;
-    const snap = () => JSON.stringify({ nodes, edges });
+    const snap = () => JSON.stringify({ nodes, edges, groups });
     const nodeById = (id) => nodes.find((n) => n.id === id);
+    const groupById = (id) => groups.find((g) => g.id === id);
+    const selIds = () => (!sel ? [] : sel.type === 'node' ? [sel.id] : sel.type === 'multi' ? sel.ids : []);
+    const selNodes = () => selIds().map(nodeById).filter(Boolean);
+    const pickNodes = (list) => (list.length > 1 ? { type: 'multi', ids: list } : list.length ? { type: 'node', id: list[0] } : null);
+    const photoOf = (n) => { const p = profOf(n), t = typeOf(n); const f = p && t && (t.fields || []).find((x) => x.kind === 'image' && p.values && p.values[x.id]); return f ? p.values[f.id] : null; };
     const profOf = (n) => (n.kind === 'profile' ? profiles.get(n.profileId) : null);
     const titleOf = (n) => { const p = profOf(n); return p ? (p.name || '').trim() || 'Sin nombre' : (n.title || '').trim() || 'Nota sin título'; };
     const typeOf = (n) => { const p = profOf(n); return p ? types.get(p.typeId) : null; };
@@ -46,7 +53,7 @@
 
     // ------------------------------------------------------------ guardado
     const stateEl = h('span', { class: 'dim', 'aria-live': 'polite' });
-    const saver = G.saver(async () => { await G.call('map:write', { projectId: pid, mapId, data: { version: 1, nodes, edges, view: { x: Math.round(view.x), y: Math.round(view.y), k: Math.round(view.k * 100) / 100 } } }); }, 600, (s, e) => { stateEl.textContent = s === 'saving' ? 'Guardando…' : s === 'dirty' ? 'Cambios sin guardar' : s === 'error' ? 'Error al guardar: ' + G.errMsg(e) : 'Guardado'; stateEl.style.color = s === 'error' ? 'var(--danger)' : ''; });
+    const saver = G.saver(async () => { await G.call('map:write', { projectId: pid, mapId, data: { version: 1, nodes, edges, groups, view: { x: Math.round(view.x), y: Math.round(view.y), k: Math.round(view.k * 100) / 100 } } }); }, 600, (s, e) => { stateEl.textContent = s === 'saving' ? 'Guardando…' : s === 'dirty' ? 'Cambios sin guardar' : s === 'error' ? 'Error al guardar: ' + G.errMsg(e) : 'Guardado'; stateEl.style.color = s === 'error' ? 'var(--danger)' : ''; });
     function commit() {
       const s = snap();
       if (hist[hi] === s) { saver.touch(); return; }
@@ -55,8 +62,8 @@
     }
     function syncMapCount() { const el = typeof mapbar !== 'undefined' ? G.$('.map-tab.on .n', mapbar) : null; if (el) el.textContent = String(nodes.length); }
     function restore(i) {
-      const d = JSON.parse(hist[i]); nodes = d.nodes; edges = d.edges; hi = i;
-      if (sel && !(sel.type === 'node' ? nodeById(sel.id) : edges.some((e) => e.id === sel.id))) sel = null;
+      const d = JSON.parse(hist[i]); nodes = d.nodes; edges = d.edges; groups = d.groups; hi = i;
+      if (sel && !(sel.type === 'multi' ? sel.ids.every(nodeById) : sel.type === 'node' ? nodeById(sel.id) : sel.type === 'group' ? groupById(sel.id) : edges.some((e) => e.id === sel.id))) sel = null;
       renderAll(); saver.touch(); syncUndo(); syncMapCount();
     }
     hist.push(snap()); hi = 0;
@@ -72,6 +79,7 @@
       btn('note', 'Agregar una nota en el centro', () => addNote(), 'Nota'),
       btn('book', 'Agregar perfiles de la biblia', (b) => pickProfiles(b), 'Perfiles'),
       btn('network', 'Agregar todos los perfiles de la biblia', () => addAllProfiles(), 'Todos'),
+      btn('grid', 'Agrupar lo seleccionado, o crear un grupo vacío', () => addGroup(), 'Grupo'),
       h('span', { class: 'tb-sep' }), btn('layout', 'Ordenar automáticamente', () => autoLayout(), 'Ordenar'), btn('fit', 'Ajustar a la pantalla', () => fit(), 'Ajustar'),
       h('span', { class: 'tb-sep' }), h('button', { class: 'ibtn', type: 'button', 'aria-label': 'Alejar', title: 'Alejar', onclick: () => zoomBy(1 / 1.25) }, G.icon('minus', 18)), zoomLbl, h('button', { class: 'ibtn', type: 'button', 'aria-label': 'Acercar', title: 'Acercar', onclick: () => zoomBy(1.25) }, G.icon('plus', 18)),
       h('span', { class: 'tb-sep' }), bUndo, bRedo, h('div', { class: 'grow' }), stateEl);
@@ -81,7 +89,8 @@
     const edgeG = sv('g'); edgeSvg.appendChild(edgeG);
     const labelLayer = h('div', { class: 'mm-labels' });
     const nodeLayer = h('div', { class: 'mm-nodes' });
-    const world = h('div', { class: 'mm-world' }, edgeSvg, labelLayer, nodeLayer);
+    const groupLayer = h('div', { class: 'mm-groups' });
+    const world = h('div', { class: 'mm-world' }, groupLayer, edgeSvg, labelLayer, nodeLayer);
     const legend = h('div', { class: 'mm-legend', 'aria-label': 'Leyenda' });
     const mini = sv('svg', { class: 'mm-mini', width: 168, height: 112, 'aria-hidden': 'true' });
     const emptyHint = h('div', { class: 'mm-empty' }, h('div', { class: 'strong' }, 'Tu mapa de ideas está vacío'), h('p', {}, 'Agrega perfiles de tu biblia o crea notas, y únelos arrastrando desde los puntos de cada nodo. También puedes hacer doble clic en el lienzo para crear una nota.'),
@@ -140,22 +149,22 @@
     function zoomAt(k, sx, sy) { const nk = G.clamp(k, KMIN, KMAX); view.x = sx - ((sx - view.x) / view.k) * nk; view.y = sy - ((sy - view.y) / view.k) * nk; view.k = nk; applyView(); saver.touch(); }
     function zoomBy(f) { const r = canvas.getBoundingClientRect(); zoomAt(view.k * f, r.width / 2, r.height / 2); }
     function zoomTo(k) { const r = canvas.getBoundingClientRect(); zoomAt(k, r.width / 2, r.height / 2); }
-    function bbox(list) { if (!list.length) return null; let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity; for (const n of list) { x1 = Math.min(x1, n.x); y1 = Math.min(y1, n.y); x2 = Math.max(x2, n.x + NW); y2 = Math.max(y2, n.y + NH); } return { x1, y1, x2, y2, w: x2 - x1, h: y2 - y1 }; }
+    function bbox(list) { if (!list.length) return null; let x1 = Infinity, y1 = Infinity, x2 = -Infinity, y2 = -Infinity; for (const n of list) { x1 = Math.min(x1, n.x); y1 = Math.min(y1, n.y); const d = n.w ? n : dims(n); x2 = Math.max(x2, n.x + d.w); y2 = Math.max(y2, n.y + d.h); } return { x1, y1, x2, y2, w: x2 - x1, h: y2 - y1 }; }
     function fit(list) {
-      const b = bbox(list && list.length ? list : nodes); const r = canvas.getBoundingClientRect();
+      const b = bbox(list && list.length ? list : nodes.concat(groups)); const r = canvas.getBoundingClientRect();
       if (!b) { view.x = r.width / 2; view.y = r.height / 2; view.k = 1; applyView(); return; }
       const padX = 70, padT = 50, padB = 150; // margen inferior: leyenda y minimapa
       const k = G.clamp(Math.min((r.width - 2 * padX) / b.w, (r.height - padT - padB) / b.h, 1.2), KMIN, KMAX);
       view.k = k; view.x = (r.width - b.w * k) / 2 - b.x1 * k; view.y = padT + (r.height - padT - padB - b.h * k) / 2 - b.y1 * k; applyView(); saver.touch();
     }
-    function centerOn(n) { const r = canvas.getBoundingClientRect(); view.x = r.width / 2 - (n.x + NW / 2) * view.k; view.y = r.height / 2 - (n.y + NH / 2) * view.k; applyView(); saver.touch(); }
+    function centerOn(n) { const r = canvas.getBoundingClientRect(); const [cx, cy] = Geo.center(n); view.x = r.width / 2 - cx * view.k; view.y = r.height / 2 - cy * view.k; applyView(); saver.touch(); }
     function viewCenter() { const r = canvas.getBoundingClientRect(); return [(r.width / 2 - view.x) / view.k, (r.height / 2 - view.y) / view.k]; }
 
     // ------------------------------------------------------------ dibujo
     function anchor(n, tx, ty) {
-      const cx = n.x + NW / 2, cy = n.y + NH / 2, dx = tx - cx, dy = ty - cy;
+      const [cx, cy] = Geo.center(n), dx = tx - cx, dy = ty - cy;
       if (!dx && !dy) return [cx, cy];
-      const s = Math.min(dx ? NW / 2 / Math.abs(dx) : Infinity, dy ? NH / 2 / Math.abs(dy) : Infinity);
+      const s = Math.min(dx ? dims(n).w / 2 / Math.abs(dx) : Infinity, dy ? dims(n).h / 2 / Math.abs(dy) : Infinity);
       return [cx + dx * s, cy + dy * s];
     }
     function autoEdges() {
@@ -185,30 +194,36 @@
       for (const list of groups.values()) {
         list.forEach((e, i) => {
           const a = nodeById(e.from), b = nodeById(e.to); if (!a || !b) return;
-          const acx = a.x + NW / 2, acy = a.y + NH / 2, bcx = b.x + NW / 2, bcy = b.y + NH / 2;
-          const len = Math.hypot(bcx - acx, bcy - acy) || 1;
-          const off = (i - (list.length - 1) / 2) * 18, ox = (-(bcy - acy) / len) * off, oy = ((bcx - acx) / len) * off;
-          const [x1, y1] = anchor(a, bcx + ox, bcy + oy), [x2, y2] = anchor(b, acx + ox, acy + oy);
+          const { d, mid } = Geo.route(a, b, (i - (list.length - 1) / 2) * 18);
           const selected = sel && sel.type === 'edge' && sel.id === e.id;
           const g = sv('g', { class: 'mm-edge' + (e.auto ? ' auto' : '') + (selected ? ' sel' : ''), 'data-id': e.id });
-          const d = `M${x1 + ox} ${y1 + oy}L${x2 + ox} ${y2 + oy}`;
           g.appendChild(sv('path', { d, class: 'mm-hit' }));
           g.appendChild(sv('path', { d, class: 'mm-line', 'marker-end': selected ? 'url(#mm-ar-s)' : 'url(#mm-ar)' }));
           edgeG.appendChild(g);
           if (e.label) {
-            const lab = h('div', { class: 'mm-elabel' + (e.auto ? ' auto' : '') + (selected ? ' sel' : ''), style: { left: (x1 + x2) / 2 + ox + 'px', top: (y1 + y2) / 2 + oy + 'px' }, 'data-id': e.id }, e.label);
+            const lab = h('div', { class: 'mm-elabel' + (e.auto ? ' auto' : '') + (selected ? ' sel' : ''), style: { left: mid[0] + 'px', top: mid[1] + 'px' }, 'data-id': e.id }, e.label);
             labelLayer.appendChild(lab);
           }
         });
       }
     }
     function nodeEl(n) {
-      const t = typeOf(n), c = colorOf(n);
-      const el = h('div', { class: 'mm-node' + (sel && sel.type === 'node' && sel.id === n.id ? ' sel' : '') + (n.kind === 'note' ? ' note' : ''), 'data-id': n.id, tabindex: '0', role: 'button', 'aria-label': `${titleOf(n)}, ${t ? t.name : 'nota'}`, style: { left: n.x + 'px', top: n.y + 'px', width: NW + 'px', height: NH + 'px', '--nc': c } },
-        h('span', { class: 'mm-ico' }, G.icon(t ? t.icon || 'tag' : 'note', 16)),
+      const t = typeOf(n), c = colorOf(n), d = dims(n), photo = photoOf(n);
+      const el = h('div', { class: 'mm-node' + (selIds().includes(n.id) ? ' sel' : '') + (Geo.SIZES[n.size] ? ' sz-' + n.size : '') + (n.kind === 'note' ? ' note' : ''), 'data-id': n.id, tabindex: '0', role: 'button', 'aria-label': `${titleOf(n)}, ${t ? t.name : 'nota'}`, style: { left: n.x + 'px', top: n.y + 'px', width: d.w + 'px', height: d.h + 'px' } },
+        photo ? h('img', { class: 'mm-photo', src: photo, alt: '', draggable: 'false' }) : h('span', { class: 'mm-ico' }, G.icon(t ? t.icon || 'tag' : 'note', 16)),
         h('div', { class: 'mm-ntxt' }, h('div', { class: 'mm-ntitle' }, titleOf(n)), h('div', { class: 'mm-nsub' }, t ? t.name : 'Nota')),
         ['t', 'r', 'b', 'l'].map((s) => h('span', { class: 'mm-h ' + s, 'data-h': s, title: 'Arrastra hasta otro nodo para conectarlos' })));
+      el.style.setProperty('--nc', c);
       return el;
+    }
+    function renderGroups() {
+      G.clear(groupLayer);
+      for (const g of groups) {
+        const el = h('div', { class: 'mm-group' + (sel && sel.type === 'group' && sel.id === g.id ? ' sel' : ''), 'data-id': g.id, style: { left: g.x + 'px', top: g.y + 'px', width: g.w + 'px', height: g.h + 'px' } },
+          h('div', { class: 'mm-gtitle', title: 'Arrastra para mover el grupo completo' }, (g.title || '').trim() || 'Grupo sin título'), h('span', { class: 'mm-gsize', title: 'Arrastra para cambiar el tamaño' }));
+        el.style.setProperty('--nc', g.color);
+        groupLayer.appendChild(el);
+      }
     }
     function renderNodes() { G.clear(nodeLayer); nodes.forEach((n) => nodeLayer.appendChild(nodeEl(n))); }
     function renderLegend() {
@@ -223,12 +238,13 @@
       const r = canvas.getBoundingClientRect();
       const vx1 = -view.x / view.k, vy1 = -view.y / view.k, vw = r.width / view.k, vh = r.height / view.k;
       let x1 = vx1, y1 = vy1, x2 = vx1 + vw, y2 = vy1 + vh;
-      const b = bbox(nodes); if (b) { x1 = Math.min(x1, b.x1); y1 = Math.min(y1, b.y1); x2 = Math.max(x2, b.x2); y2 = Math.max(y2, b.y2); }
+      const b = bbox(nodes.concat(groups)); if (b) { x1 = Math.min(x1, b.x1); y1 = Math.min(y1, b.y1); x2 = Math.max(x2, b.x2); y2 = Math.max(y2, b.y2); }
       const pad = 40; x1 -= pad; y1 -= pad; x2 += pad; y2 += pad;
       const k = Math.min(168 / (x2 - x1), 112 / (y2 - y1));
       const ox = (168 - (x2 - x1) * k) / 2, oy = (112 - (y2 - y1) * k) / 2;
       mini._m = { x1, y1, k, ox, oy };
-      nodes.forEach((n) => mini.appendChild(sv('rect', { x: ox + (n.x - x1) * k, y: oy + (n.y - y1) * k, width: Math.max(2, NW * k), height: Math.max(2, NH * k), fill: colorOf(n), opacity: 0.85, rx: 1 })));
+      groups.forEach((g) => mini.appendChild(sv('rect', { x: ox + (g.x - x1) * k, y: oy + (g.y - y1) * k, width: g.w * k, height: g.h * k, fill: g.color, opacity: 0.22, rx: 1 })));
+      nodes.forEach((n) => mini.appendChild(sv('rect', { x: ox + (n.x - x1) * k, y: oy + (n.y - y1) * k, width: Math.max(2, dims(n).w * k), height: Math.max(2, dims(n).h * k), fill: colorOf(n), opacity: 0.85, rx: 1 })));
       mini.appendChild(sv('rect', { x: ox + (vx1 - x1) * k, y: oy + (vy1 - y1) * k, width: vw * k, height: vh * k, fill: 'none', stroke: '#FFD712', 'stroke-width': 1.5 }));
     }
     on(mini, 'pointerdown', (e) => {
@@ -237,8 +253,9 @@
       move(e); const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); saver.touch(); };
       window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
     });
-    function renderAll() { renderEdges(); renderNodes(); renderLegend(); renderInspector(); emptyHint.hidden = nodes.length > 0; drawMini(); }
-    function setSel(s) { sel = s; renderEdges(); G.$$('.mm-node', nodeLayer).forEach((el) => el.classList.toggle('sel', !!sel && sel.type === 'node' && sel.id === el.dataset.id)); renderInspector(); }
+    function renderAll() { renderGroups(); renderEdges(); renderNodes(); renderLegend(); renderInspector(); emptyHint.hidden = nodes.length + groups.length > 0; drawMini(); }
+    function setSel(s) { sel = s; const on = new Set(selIds()); renderGroups(); renderEdges(); G.$$('.mm-node', nodeLayer).forEach((el) => el.classList.toggle('sel', on.has(el.dataset.id))); renderInspector(); }
+    function placeEls(list) { const m = new Map(list.map((n) => [n.id, n])); for (const el of G.$$('.mm-node', nodeLayer)) { const n = m.get(el.dataset.id); if (n) { el.style.left = n.x + 'px'; el.style.top = n.y + 'px'; } } }
 
     // ------------------------------------------------------------ interacción
     let drag = null;
@@ -252,12 +269,28 @@
         drag = { mode: 'link', src, line }; setSel({ type: 'node', id: src.id }); return;
       }
       if (nodeEl_) {
-        const n = nodeById(nodeEl_.dataset.id); setSel({ type: 'node', id: n.id });
+        const n = nodeById(nodeEl_.dataset.id), ids = selIds();
+        if (e.shiftKey || e.ctrlKey) { setSel(pickNodes(ids.includes(n.id) ? ids.filter((x) => x !== n.id) : ids.concat(n.id))); canvas.focus(); return; }
+        const many = ids.length > 1 && ids.includes(n.id); // al arrastrar uno de varios se mueven todos; un clic sin arrastrar deja solo ese
+        if (!many) setSel({ type: 'node', id: n.id });
         const [wx, wy] = toWorld(e.clientX, e.clientY);
-        drag = { mode: 'node', n, dx: wx - n.x, dy: wy - n.y, moved: false, el: nodeEl_ }; canvas.setPointerCapture(e.pointerId); return;
+        drag = { mode: 'node', wx, wy, only: many ? n.id : null, items: (many ? selNodes() : [n]).map((o) => ({ o, x: o.x, y: o.y })), moved: false }; canvas.setPointerCapture(e.pointerId); return;
       }
       if (edgeEl || lab) { setSel({ type: 'edge', id: (edgeEl || lab).dataset.id }); canvas.focus(); return; }
+      const gEl = e.target.closest('.mm-group');
+      if (gEl && e.target.closest('.mm-gtitle,.mm-gsize')) {
+        const g = groupById(gEl.dataset.id), [wx, wy] = toWorld(e.clientX, e.clientY);
+        const size = !!e.target.closest('.mm-gsize');
+        const items = [g].concat(size ? [] : Geo.members(g, nodes, groups)).map((o) => ({ o, x: o.x, y: o.y }));
+        setSel({ type: 'group', id: g.id }); canvas.focus();
+        drag = size ? { mode: 'gsize', g, wx, wy, w: g.w, h: g.h } : { mode: 'node', wx, wy, items, moved: false };
+        canvas.setPointerCapture(e.pointerId); return;
+      }
       if (e.target.closest('.mm-legend,.mm-mini,.mm-empty')) return;
+      if (e.shiftKey && e.button === 0) {
+        const [wx, wy] = toWorld(e.clientX, e.clientY); const box = h('div', { class: 'mm-marquee' }); world.appendChild(box);
+        drag = { mode: 'box', wx, wy, box, base: selIds() }; canvas.focus(); canvas.setPointerCapture(e.pointerId); return;
+      }
       setSel(null); canvas.focus();
       drag = { mode: 'pan', sx: e.clientX, sy: e.clientY, vx: view.x, vy: view.y }; canvas.setPointerCapture(e.pointerId); canvas.classList.add('panning');
     });
@@ -266,8 +299,19 @@
       if (drag.mode === 'pan') { view.x = drag.vx + e.clientX - drag.sx; view.y = drag.vy + e.clientY - drag.sy; applyView(); }
       else if (drag.mode === 'node') {
         const [wx, wy] = toWorld(e.clientX, e.clientY);
-        drag.n.x = Math.round(wx - drag.dx); drag.n.y = Math.round(wy - drag.dy); drag.moved = true;
-        drag.el.style.left = drag.n.x + 'px'; drag.el.style.top = drag.n.y + 'px'; renderEdges(); drawMini();
+        if (!drag.moved && Math.hypot(wx - drag.wx, wy - drag.wy) * view.k < 3) return; // el temblor de un clic no cuenta como arrastre
+        for (const it of drag.items) { it.o.x = Math.round(it.x + wx - drag.wx); it.o.y = Math.round(it.y + wy - drag.wy); }
+        drag.moved = true; placeEls(drag.items.map((it) => it.o)); if (sel && sel.type === 'group') renderGroups(); renderEdges(); drawMini();
+      } else if (drag.mode === 'gsize') {
+        const [wx, wy] = toWorld(e.clientX, e.clientY);
+        drag.g.w = Math.max(160, Math.round(drag.w + wx - drag.wx)); drag.g.h = Math.max(100, Math.round(drag.h + wy - drag.wy)); renderGroups(); drawMini();
+      } else if (drag.mode === 'box') {
+        const [wx, wy] = toWorld(e.clientX, e.clientY);
+        const x = Math.min(wx, drag.wx), y = Math.min(wy, drag.wy), w = Math.abs(wx - drag.wx), hh = Math.abs(wy - drag.wy);
+        Object.assign(drag.box.style, { left: x + 'px', top: y + 'px', width: w + 'px', height: hh + 'px' });
+        const hit = nodes.filter((n) => { const d = dims(n); return n.x < x + w && n.x + d.w > x && n.y < y + hh && n.y + d.h > y; }).map((n) => n.id);
+        drag.ids = [...new Set(drag.base.concat(hit))];
+        G.$$('.mm-node', nodeLayer).forEach((el) => el.classList.toggle('sel', drag.ids.includes(el.dataset.id)));
       } else if (drag.mode === 'link') {
         const [wx, wy] = toWorld(e.clientX, e.clientY);
         const [ax, ay] = anchor(drag.src, wx, wy);
@@ -282,7 +326,9 @@
       const d = drag; drag = null; canvas.classList.remove('panning');
       try { canvas.releasePointerCapture(e.pointerId); } catch (_) { /* noop */ }
       if (d.mode === 'pan') saver.touch();
-      else if (d.mode === 'node' && d.moved) commit();
+      else if (d.mode === 'node') { if (d.moved) commit(); else if (d.only) setSel({ type: 'node', id: d.only }); }
+      else if (d.mode === 'gsize') commit();
+      else if (d.mode === 'box') { d.box.remove(); setSel(pickNodes(d.ids || d.base)); }
       else if (d.mode === 'link') {
         d.line.remove(); G.$$('.mm-node.target', nodeLayer).forEach((x) => x.classList.remove('target'));
         const over = document.elementFromPoint(e.clientX, e.clientY), tn = over && over.closest && over.closest('.mm-node');
@@ -290,19 +336,20 @@
       }
     }
     on(canvas, 'pointerup', endDrag); on(canvas, 'pointercancel', endDrag);
-    on(canvas, 'dblclick', (e) => { if (e.target.closest('.mm-node,.mm-legend,.mm-mini,.mm-elabel,.mm-empty')) return; const [wx, wy] = toWorld(e.clientX, e.clientY); addNote(wx - NW / 2, wy - NH / 2); });
+    on(canvas, 'dblclick', (e) => { if (e.target.closest('.mm-node,.mm-legend,.mm-mini,.mm-elabel,.mm-empty,.mm-gtitle,.mm-gsize')) return; const [wx, wy] = toWorld(e.clientX, e.clientY); addNote(wx - NW / 2, wy - NH / 2); });
     on(canvas, 'wheel', (e) => { e.preventDefault(); const r = canvas.getBoundingClientRect(); zoomAt(view.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
     on(canvas, 'keydown', (e) => {
       if (e.target.matches('input,textarea,select')) return;
       const ctrl = e.ctrlKey || e.metaKey;
       if (ctrl && e.key.toLowerCase() === 'z') { e.preventDefault(); if (e.shiftKey) { if (hi < hist.length - 1) restore(hi + 1); } else if (hi > 0) restore(hi - 1); }
       else if (ctrl && e.key.toLowerCase() === 'y') { e.preventDefault(); if (hi < hist.length - 1) restore(hi + 1); }
+      else if (ctrl && e.key.toLowerCase() === 'a') { e.preventDefault(); setSel(pickNodes(nodes.map((n) => n.id))); }
       else if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSel(); }
       else if (e.key === 'Enter' && e.target.classList.contains('mm-node')) { setSel({ type: 'node', id: e.target.dataset.id }); const f = G.$('input,textarea', insp); if (f) f.focus(); }
-      else if (e.key.startsWith('Arrow') && sel && sel.type === 'node') {
-        e.preventDefault(); const n = nodeById(sel.id), s = e.shiftKey ? 32 : 8;
-        n.x += e.key === 'ArrowRight' ? s : e.key === 'ArrowLeft' ? -s : 0; n.y += e.key === 'ArrowDown' ? s : e.key === 'ArrowUp' ? -s : 0;
-        renderEdges(); renderNodes(); drawMini(); const el = G.$(`.mm-node[data-id="${n.id}"]`, nodeLayer); if (el) el.focus(); clearTimeout(on._t); on._t = setTimeout(commit, 400);
+      else if (e.key.startsWith('Arrow') && selIds().length) {
+        e.preventDefault(); const list = selNodes(), s = e.shiftKey ? 32 : 8;
+        for (const n of list) { n.x += e.key === 'ArrowRight' ? s : e.key === 'ArrowLeft' ? -s : 0; n.y += e.key === 'ArrowDown' ? s : e.key === 'ArrowUp' ? -s : 0; }
+        renderEdges(); renderNodes(); drawMini(); const el = list.length === 1 && G.$(`.mm-node[data-id="${list[0].id}"]`, nodeLayer); if (el) el.focus(); clearTimeout(on._t); on._t = setTimeout(commit, 400);
       }
     });
 
@@ -314,6 +361,24 @@
       nodes.push(n); renderAll(); setSel({ type: 'node', id: n.id }); commit();
       { const el = G.$(`.mm-node[data-id="${n.id}"]`, nodeLayer); if (el && G.anim()) el.classList.add('pop-in'); }
       const t = G.$('input[data-f=title]', insp); if (t) { t.focus(); t.select(); }
+    }
+    function addGroup() {
+      const list = selNodes(), b = bbox(list), [cx, cy] = viewCenter();
+      const g = Object.assign({ id: G.uid(), title: 'Nuevo grupo', color: COLORS[groups.length % COLORS.length] }, b ? { x: b.x1 - 28, y: b.y1 - 52, w: b.w + 56, h: b.h + 80 } : { x: Math.round(cx - 200), y: Math.round(cy - 130), w: 400, h: 260 });
+      groups.push(g); sel = { type: 'group', id: g.id }; renderAll(); commit();
+      const t = G.$('input[data-f=gtitle]', insp); if (t) { t.focus(); t.select(); }
+    }
+    // Agranda el marco lo justo para que quepan sus nodos; nunca lo encoge.
+    function growGroup(g, list) {
+      const b = bbox(list), x2 = Math.max(g.x + g.w, b.x2 + 20), y2 = Math.max(g.y + g.h, b.y2 + 20);
+      g.x = Math.min(g.x, b.x1 - 20); g.y = Math.min(g.y, b.y1 - 44); g.w = x2 - g.x; g.h = y2 - g.y;
+    }
+    // Pone los nodos elegidos en fila o en columna, sin encimarlos.
+    function alignSel(row) {
+      const list = selNodes().sort((a, b) => (row ? a.x - b.x : a.y - b.y)); if (list.length < 2) return;
+      const [, y0] = Geo.center(list[0]), [x0] = Geo.center(list[0]); let at = row ? list[0].x : list[0].y;
+      for (const n of list) { const d = dims(n); if (row) { n.x = at; n.y = Math.round(y0 - d.h / 2); at += d.w + 96; } else { n.y = at; n.x = Math.round(x0 - d.w / 2); at += d.h + 40; } }
+      renderAll(); commit();
     }
     function addProfiles(list) {
       const have = new Set(nodes.filter((n) => n.kind === 'profile').map((n) => n.profileId));
@@ -357,17 +422,23 @@
     }
     function removeSel() {
       if (!sel) return;
-      if (sel.type === 'node') { nodes = nodes.filter((n) => n.id !== sel.id); edges = edges.filter((e) => e.from !== sel.id && e.to !== sel.id); }
+      if (selIds().length) { const gone = new Set(selIds()); nodes = nodes.filter((n) => !gone.has(n.id)); edges = edges.filter((e) => !gone.has(e.from) && !gone.has(e.to)); }
+      else if (sel.type === 'group') groups = groups.filter((g) => g.id !== sel.id); // los nodos de dentro se quedan
       else edges = edges.filter((e) => e.id !== sel.id);
       sel = null; renderAll(); commit(); G.toast('Eliminado del mapa.', { kind: 'info', ms: 5000, action: { label: 'Deshacer', fn: () => { if (hi > 0) restore(hi - 1); } } });
     }
     function autoLayout(quiet) {
       if (!nodes.length) return;
-      const pos = nodes.map((n, i) => ({ id: n.id, x: n.x + NW / 2, y: n.y + NH / 2 }));
-      const spread = new Set(pos.map((p) => Math.round(p.x / 50) + ',' + Math.round(p.y / 50))).size > Math.max(1, nodes.length * 0.6);
+      // Cada grupo se mueve como una sola pieza con sus nodos, para que nadie entre ni salga de un marco al ordenar.
+      const taken = new Set(), pos = [];
+      const unit = (rect, items) => pos.push({ x: rect.x + rect.w / 2, y: rect.y + rect.h / 2, w: rect.w, h: rect.h, items });
+      for (const g of groups) { const own = Geo.members(g, nodes, groups); own.forEach((n) => taken.add(n.id)); unit(g, [g, ...own]); }
+      for (const n of nodes) if (!taken.has(n.id)) unit(Object.assign({ x: n.x, y: n.y }, dims(n)), [n]);
+      const start = pos.map((p) => [p.x, p.y]);
+      const spread = new Set(pos.map((p) => Math.round(p.x / 50) + ',' + Math.round(p.y / 50))).size > Math.max(1, pos.length * 0.6);
       if (!spread) pos.forEach((p, i) => { const a = (i / pos.length) * Math.PI * 2; p.x = Math.cos(a) * (200 + pos.length * 30); p.y = Math.sin(a) * (200 + pos.length * 30); });
-      const idx = new Map(pos.map((p, i) => [p.id, i]));
-      const links = edges.concat(autoEdges()).map((e) => [idx.get(e.from), idx.get(e.to)]).filter((l) => l[0] !== undefined && l[1] !== undefined);
+      const idx = new Map(); pos.forEach((p, i) => p.items.forEach((o) => idx.set(o.id, i)));
+      const links = edges.concat(autoEdges()).map((e) => [idx.get(e.from), idx.get(e.to)]).filter((l) => l[0] !== undefined && l[1] !== undefined && l[0] !== l[1]);
       const N = pos.length, ITER = N > 250 ? 120 : 320;
       for (let it = 0; it < ITER; it++) {
         const cool = 1 - it / ITER;
@@ -379,8 +450,8 @@
         for (const [a, b] of links) { const dx = pos[b].x - pos[a].x, dy = pos[b].y - pos[a].y, d = Math.sqrt(dx * dx + dy * dy) || 1, f = (d - 360) * 0.05; fx[a] += (dx / d) * f; fy[a] += (dy / d) * f; fx[b] -= (dx / d) * f; fy[b] -= (dy / d) * f; }
         for (let i = 0; i < N; i++) { fx[i] -= pos[i].x * 0.012; fy[i] -= pos[i].y * 0.012; const m = Math.hypot(fx[i], fy[i]) || 1, s = Math.min(m, 36) * cool; pos[i].x += (fx[i] / m) * s; pos[i].y += (fy[i] / m) * s; }
       }
-      for (let pass = 0; pass < 30; pass++) { let moved = false; for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { const dx = pos[j].x - pos[i].x, dy = pos[j].y - pos[i].y, ox = NW + 90 - Math.abs(dx), oy = NH + 60 - Math.abs(dy); if (ox > 0 && oy > 0) { moved = true; if (ox < oy) { const s = (dx >= 0 ? 1 : -1) * ox / 2; pos[i].x -= s; pos[j].x += s; } else { const s = (dy >= 0 ? 1 : -1) * oy / 2; pos[i].y -= s; pos[j].y += s; } } } if (!moved) break; }
-      nodes.forEach((n, i) => { n.x = Math.round((pos[i].x - NW / 2) / 8) * 8; n.y = Math.round((pos[i].y - NH / 2) / 8) * 8; });
+      for (let pass = 0; pass < 60; pass++) { let moved = false; for (let i = 0; i < N; i++) for (let j = i + 1; j < N; j++) { const dx = pos[j].x - pos[i].x, dy = pos[j].y - pos[i].y, ox = (pos[i].w + pos[j].w) / 2 + 90 - Math.abs(dx), oy = (pos[i].h + pos[j].h) / 2 + 60 - Math.abs(dy); if (ox > 0 && oy > 0) { moved = true; if (ox < oy) { const s = (dx >= 0 ? 1 : -1) * ox / 2; pos[i].x -= s; pos[j].x += s; } else { const s = (dy >= 0 ? 1 : -1) * oy / 2; pos[i].y -= s; pos[j].y += s; } } } if (!moved) break; }
+      pos.forEach((p, i) => { const mx = Math.round((p.x - start[i][0]) / 8) * 8, my = Math.round((p.y - start[i][1]) / 8) * 8; for (const o of p.items) { o.x += mx; o.y += my; } });
       nodeLayer.classList.add('animating'); renderAll(); setTimeout(() => nodeLayer.classList.remove('animating'), 450);
       commit(); fit(); if (!quiet) G.toast('Mapa ordenado.', { kind: 'ok', ms: 1800 });
     }
@@ -392,7 +463,25 @@
       if (!sel) {
         insp.append(h('div', { class: 'mi-sec' }, h('h2', { class: 'strong' }, 'Mapa de ideas'), h('p', { class: 'muted' }, `${nodes.length} nodos · ${edges.length + autoEdges().length} conexiones`)),
           h('div', { class: 'mi-sec' }, h('div', { class: 'lbl' }, 'Cómo usarlo'), h('ul', { class: 'mi-tips' }, [
-            'Doble clic en el lienzo: crea una nota.', 'Arrastra desde un punto de un nodo hasta otro para conectarlos.', 'Rueda del ratón: zoom. Arrastra el fondo: mover la vista.', 'Las líneas punteadas vienen de los campos de relación de la biblia.', 'Con un nodo seleccionado, las flechas lo mueven y Supr lo elimina.'].map((t) => h('li', {}, t)))));
+            'Doble clic en el lienzo: crea una nota.', 'Arrastra desde un punto de un nodo hasta otro para conectarlos.', 'Rueda del ratón: zoom. Arrastra el fondo: mover la vista.', 'Mayús + clic, o Mayús + arrastrar el fondo: elegir varios nodos.', '«Grupo» enmarca lo que elegiste; arrastra su título para mover todo junto.', 'Las líneas punteadas vienen de los campos de relación de la biblia.', 'Con un nodo seleccionado, las flechas lo mueven y Supr lo elimina.'].map((t) => h('li', {}, t)))));
+        return;
+      }
+      const swatches = (o) => h('div', { class: 'swatches' }, COLORS.map((c) => h('button', { class: 'swatch' + (o.color === c ? ' sel' : ''), type: 'button', style: { background: c }, 'aria-label': 'Color ' + c, onclick: () => { o.color = c; renderAll(); commit(); } })));
+      const sizeSeg = (list) => G.seg([{ value: 's', label: 'Chico' }, { value: 'm', label: 'Mediano' }, { value: 'l', label: 'Grande' }], list.every((n) => (n.size || 'm') === (list[0].size || 'm')) ? list[0].size || 'm' : '', (v) => { const own = groups.map((g) => Geo.members(g, nodes, groups)); list.forEach((n) => { const [cx, cy] = Geo.center(n); n.size = v; const d = dims(n); n.x = Math.round(cx - d.w / 2); n.y = Math.round(cy - d.h / 2); }); groups.forEach((g, i) => { if (own[i].some((n) => list.includes(n))) growGroup(g, own[i]); }); renderAll(); commit(); }, 'Tamaño');
+      if (sel.type === 'multi') {
+        const list = selNodes();
+        insp.append(h('div', { class: 'mi-sec' }, h('h2', { class: 'strong' }, list.length + ' nodos elegidos'), h('p', { class: 'muted' }, 'Arrastra cualquiera para moverlos juntos.')),
+          h('div', { class: 'mi-sec' }, h('div', { class: 'lbl' }, 'Tamaño'), sizeSeg(list)),
+          h('div', { class: 'mi-sec row wrap' }, h('button', { class: 'btn sm primary', type: 'button', onclick: addGroup }, G.icon('grid', 14), 'Agrupar'), h('button', { class: 'btn sm', type: 'button', onclick: () => alignSel(true) }, 'En fila'), h('button', { class: 'btn sm', type: 'button', onclick: () => alignSel(false) }, 'En columna'),
+            h('button', { class: 'btn sm danger', type: 'button', onclick: removeSel }, G.icon('trash', 14), 'Quitar del mapa')));
+        return;
+      }
+      if (sel.type === 'group') {
+        const g = groupById(sel.id); if (!g) { sel = null; return renderInspector(); }
+        const title = h('input', { class: 'input', type: 'text', maxlength: 60, value: g.title, 'data-f': 'gtitle' });
+        title.addEventListener('input', () => { g.title = title.value; renderGroups(); saver.touch(); }); title.addEventListener('change', commit);
+        insp.append(h('div', { class: 'mi-sec' }, G.field('Título del grupo', title).el, h('p', { class: 'muted' }, Geo.members(g, nodes, groups).length + ' nodos dentro')), h('div', { class: 'mi-sec' }, h('div', { class: 'lbl' }, 'Color'), swatches(g)),
+          h('div', { class: 'mi-sec' }, h('button', { class: 'btn sm danger', type: 'button', onclick: removeSel }, G.icon('trash', 14), 'Quitar el marco'), h('p', { class: 'hint' }, 'Los nodos de dentro se quedan en el mapa.')));
         return;
       }
       if (sel.type === 'edge') {
@@ -416,9 +505,9 @@
         const title = h('input', { class: 'input', type: 'text', maxlength: 80, value: n.title, 'data-f': 'title' });
         title.addEventListener('input', () => { n.title = title.value; const el = G.$(`.mm-node[data-id="${n.id}"] .mm-ntitle`, nodeLayer); if (el) el.textContent = titleOf(n); saver.touch(); drawMini(); });
         title.addEventListener('change', () => { renderLegend(); commit(); });
-        const sw = h('div', { class: 'swatches' }, COLORS.map((c) => h('button', { class: 'swatch' + (n.color === c ? ' sel' : ''), type: 'button', style: { background: c }, 'aria-label': 'Color ' + c, onclick: () => { n.color = c; renderAll(); commit(); } })));
-        secs.push(h('div', { class: 'mi-sec' }, G.field('Título de la nota', title).el), h('div', { class: 'mi-sec' }, h('div', { class: 'lbl', style: { marginBottom: '6px' } }, 'Color'), sw));
+        secs.push(h('div', { class: 'mi-sec' }, G.field('Título de la nota', title).el), h('div', { class: 'mi-sec' }, h('div', { class: 'lbl', style: { marginBottom: '6px' } }, 'Color'), swatches(n)));
       }
+      secs.push(h('div', { class: 'mi-sec' }, h('div', { class: 'lbl' }, 'Tamaño'), sizeSeg([n])));
       const notes = h('textarea', { class: 'textarea', rows: 4, maxlength: 4000, placeholder: 'Ideas, preguntas, pendientes…', spellcheck: 'true', lang: 'es' }, n.notes || '');
       notes.addEventListener('input', () => { n.notes = notes.value; saver.touch(); }); notes.addEventListener('change', commit);
       secs.push(h('div', { class: 'mi-sec' }, G.field('Notas', notes).el));
