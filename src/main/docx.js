@@ -24,12 +24,12 @@ function makeCtx(model) {
   const comments = model.comments || [];
   const ctx = {
     now: new Date().toISOString().replace(/\.\d+Z$/, 'Z'),
-    noteText: new Map((model.notes || []).map((n) => [n.id, n.text])),
+    notes: new Map((model.notes || []).map((n) => [n.id, n])),
     fnOrder: [], fnNums: new Map(),
     comments, comMap: new Map(comments.map((c, i) => [c.id, i])), started: new Set(), last: new Map(), pos: 0,
     rev: 1000,
     fnNum(id) {
-      if (!this.noteText.has(id)) return 0;
+      if (!this.notes.has(id)) return 0;
       if (!this.fnNums.has(id)) { this.fnOrder.push(id); this.fnNums.set(id, this.fnOrder.length); }
       return this.fnNums.get(id);
     },
@@ -96,15 +96,44 @@ function blockRunsXml(runs, ctx) {
   return out;
 }
 
-function buildDocument(model, page) {
+// Texto con campos ({pagina}, {paginas}, {titulo}…) → runs de Word con campos que se actualizan solos.
+const fieldXml = (code, shown) => `<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> ${code} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">${esc(shown)}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>`;
+function hfRuns(text, hf) {
+  return String(text || '').split(/(\{(?:pagina|paginas|titulo|autor|capitulo)\})/).map((p) => {
+    if (p === '{pagina}') return fieldXml('PAGE', '1');
+    if (p === '{paginas}') return fieldXml('NUMPAGES', '1');
+    if (p === '{capitulo}' && hf.chapterField) return fieldXml('STYLEREF 1', '');
+    const t = p === '{titulo}' ? hf.title : p === '{autor}' ? hf.author : p === '{capitulo}' ? hf.chapter : p;
+    return t ? `<w:r><w:t xml:space="preserve">${esc(t)}</w:t></w:r>` : '';
+  }).join('');
+}
+function hfXml(kind, zone, hf, width) {
+  const tag = kind === 'header' ? 'hdr' : 'ftr';
+  const tabs = `<w:tabs><w:tab w:val="center" w:pos="${Math.round(width / 2)}"/><w:tab w:val="right" w:pos="${width}"/></w:tabs>`;
+  const tab = '<w:r><w:tab/></w:r>';
+  return `${HEAD}<w:${tag} xmlns:w="${NS_W}" xmlns:r="${NS_R}"><w:p><w:pPr><w:pStyle w:val="${kind === 'header' ? 'Header' : 'Footer'}"/>${tabs}</w:pPr>${hfRuns(zone.l, hf)}${tab}${hfRuns(zone.c, hf)}${tab}${hfRuns(zone.r, hf)}</w:p></w:${tag}>`;
+}
+// Índice: campo TOC con los títulos ya escritos; Word pone los números de página al actualizarlo.
+function tocXml(titles) {
+  const line = (inner) => `<w:p><w:pPr><w:pStyle w:val="TOC1"/></w:pPr>${inner}</w:p>`;
+  const begin = '<w:r><w:fldChar w:fldCharType="begin" w:dirty="true"/></w:r><w:r><w:instrText xml:space="preserve"> TOC \\o "1-1" \\h \\z \\u </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r>';
+  return `<w:p><w:pPr><w:pStyle w:val="TOCHeading"/></w:pPr><w:r><w:t>Contenido</w:t></w:r></w:p>` +
+    titles.map((t, i) => line(`${i ? '' : begin}<w:r><w:t xml:space="preserve">${esc(t)}</w:t></w:r>`)).join('') +
+    '<w:p><w:r><w:fldChar w:fldCharType="end"/></w:r></w:p><w:p><w:r><w:br w:type="page"/></w:r></w:p>';
+}
+
+// o: { hf: encabezado y pie con sus valores, toc: { at: índice de bloque, titles } }
+function buildDocument(model, page, o) {
   const pg = DocModel.sanitizePage(page);
   const dims = DocModel.PAGE_SIZES[pg.size];
   const ctx = makeCtx(model);
   let body = '';
   let orderedCount = 0;   // 1 = viñetas; 2+ = listas numeradas (cada lista nueva reinicia en 1)
   let curOrdered = null;
-  for (const b of model.blocks) {
-    if (b.t === 'pb') { body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'; curOrdered = null; continue; }
+  const dFi = model.defaults.fi;
+  model.blocks.forEach((b, bi) => {
+    if (o.toc && o.toc.at === bi) body += tocXml(o.toc.titles);
+    if (b.t === 'pb') { body += '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'; curOrdered = null; return; }
     const pp = [];
     if (b.t === 'h1') pp.push('<w:pStyle w:val="Heading1"/>');
     else if (b.t === 'h2') pp.push('<w:pStyle w:val="Heading2"/>');
@@ -120,13 +149,21 @@ function buildDocument(model, page) {
       } else if (lvl === 0) curOrdered = null;
       pp.push(`<w:numPr><w:ilvl w:val="${lvl}"/><w:numId w:val="${id}"/></w:numPr>`);
     }
-    if (b.lh) pp.push(`<w:spacing w:line="${Math.round(b.lh * 240)}" w:lineRule="auto"/>`);
-    if (b.fi) pp.push(`<w:ind w:firstLine="${Math.round(b.fi)}"/>`);
+    const sp = (b.sb !== undefined ? ` w:before="${b.sb}"` : '') + (b.sa !== undefined ? ` w:after="${b.sa}"` : '') + (b.lh ? ` w:line="${Math.round(b.lh * 240)}" w:lineRule="auto"` : '');
+    if (sp) pp.push(`<w:spacing${sp}/>`);
+    // Lo centrado o alineado a la derecha no lleva la sangría general del documento.
+    const fi = b.fi === undefined && dFi && b.t === 'p' && (b.align === 'center' || b.align === 'right') ? 0 : b.fi;
+    const ind = (b.il ? ` w:left="${b.il}"` : '') + (b.ir ? ` w:right="${b.ir}"` : '') + (fi === undefined ? '' : fi < 0 ? ` w:hanging="${-fi}"` : ` w:firstLine="${fi}"`);
+    if (ind) pp.push(`<w:ind${ind}/>`);
     if (b.align) pp.push(`<w:jc w:val="${b.align === 'justify' ? 'both' : b.align}"/>`);
+    if (b.pm) pp.push(`<w:rPr><w:${b.pm.t} w:id="${ctx.revId()}" w:author="${esc(b.pm.a || 'Autor')}" w:date="${ctx.date(b.pm.d)}"/></w:rPr>`);
     const ppr = pp.length ? `<w:pPr>${pp.join('')}</w:pPr>` : '';
     body += `<w:p>${ppr}${blockRunsXml(b.runs, ctx)}</w:p>`;
-  }
-  const sect = `<w:sectPr><w:pgSz w:w="${dims.w}" w:h="${dims.h}"/><w:pgMar w:top="${pg.margins.top}" w:right="${pg.margins.right}" w:bottom="${pg.margins.bottom}" w:left="${pg.margins.left}" w:header="708" w:footer="708" w:gutter="0"/></w:sectPr>`;
+  });
+  const hf = o.hf;
+  const ref = (kind, type, id) => `<w:${kind}Reference w:type="${type}" r:id="${id}"/>`;
+  const refs = !hf ? '' : (hf.header.on ? ref('header', 'default', 'rId7') : '') + (hf.footer.on ? ref('footer', 'default', 'rId8') + (hf.header.on && hf.first ? ref('footer', 'first', 'rId8') : '') : '');
+  const sect = `<w:sectPr>${refs}<w:pgSz w:w="${dims.w}" w:h="${dims.h}"/><w:pgMar w:top="${pg.margins.top}" w:right="${pg.margins.right}" w:bottom="${pg.margins.bottom}" w:left="${pg.margins.left}" w:header="708" w:footer="708" w:gutter="0"/>${hf && hf.header.on && hf.first ? '<w:titlePg/>' : ''}</w:sectPr>`;
   return { xml: `${HEAD}<w:document xmlns:w="${NS_W}" xmlns:r="${NS_R}"><w:body>${body}${sect}</w:body></w:document>`, orderedCount, ctx };
 }
 
@@ -134,8 +171,9 @@ function footnotesXml(ctx) {
   const sep = (type, id, inner) => `<w:footnote w:type="${type}" w:id="${id}"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r>${inner}</w:r></w:p></w:footnote>`;
   let body = sep('separator', -1, '<w:separator/>') + sep('continuationSeparator', 0, '<w:continuationSeparator/>');
   ctx.fnOrder.forEach((id, i) => {
-    const paras = String(ctx.noteText.get(id) || '').split(/\r?\n/);
-    const ps = paras.map((t, k) => `<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>${k === 0 ? '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r>' : ''}<w:r><w:t xml:space="preserve">${k === 0 ? ' ' : ''}${esc(t)}</w:t></w:r></w:p>`).join('');
+    const paras = [[]];
+    for (const r of DocModel.noteRuns(ctx.notes.get(id))) if (r.br) paras.push([]); else paras[paras.length - 1].push(r);
+    const ps = paras.map((runs, k) => `<w:p><w:pPr><w:pStyle w:val="FootnoteText"/></w:pPr>${k === 0 ? '<w:r><w:rPr><w:rStyle w:val="FootnoteReference"/></w:rPr><w:footnoteRef/></w:r><w:r><w:t xml:space="preserve"> </w:t></w:r>' : ''}${runs.map((r) => runXml(r)).join('')}</w:p>`).join('');
     body += `<w:footnote w:id="${i + 1}">${ps}</w:footnote>`;
   });
   return `${HEAD}<w:footnotes xmlns:w="${NS_W}" xmlns:r="${NS_R}">${body}</w:footnotes>`;
@@ -161,24 +199,28 @@ function commentsExtXml(ctx) {
   return `${HEAD}<w15:commentsEx xmlns:mc="${NS_MC}" xmlns:w15="${NS_W15}" mc:Ignorable="w15">${body}</w15:commentsEx>`;
 }
 
-function stylesXml(defaults) {
+function stylesXml(defaults, textW) {
   const d = DocModel.sanitizeDefaults(defaults);
   const f = esc(d.font);
   const hs = Math.round(d.size * 2);
+  const noFi = d.fi ? '<w:ind w:firstLine="0"/>' : '';   // la sangría general es solo para los párrafos normales
   const heading = (n, sz, before, after) =>
     `<w:style w:type="paragraph" w:styleId="Heading${n}"><w:name w:val="heading ${n}"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="9"/><w:qFormat/>` +
-    `<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="${before}" w:after="${after}"/><w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr></w:style>`;
+    `<w:pPr><w:keepNext/><w:keepLines/><w:spacing w:before="${before}" w:after="${after}"/>${noFi}<w:outlineLvl w:val="${n - 1}"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="${sz}"/><w:szCs w:val="${sz}"/></w:rPr></w:style>`;
   return `${HEAD}<w:styles xmlns:w="${NS_W}">` +
     `<w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="${f}" w:hAnsi="${f}" w:eastAsia="${f}" w:cs="${f}"/><w:sz w:val="${hs}"/><w:szCs w:val="${hs}"/><w:lang w:val="es-MX" w:eastAsia="en-US" w:bidi="ar-SA"/></w:rPr></w:rPrDefault>` +
-    `<w:pPrDefault><w:pPr><w:spacing w:after="120" w:line="${Math.round(d.lh * 240)}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
-    `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>` +
+    `<w:pPrDefault><w:pPr><w:spacing w:after="${Math.round(d.sa * 20)}" w:line="${Math.round(d.lh * 240)}" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults>` +
+    `<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/>${d.fi ? `<w:pPr><w:ind w:firstLine="${d.fi}"/></w:pPr>` : ''}</w:style>` +
     `<w:style w:type="character" w:default="1" w:styleId="DefaultParagraphFont"><w:name w:val="Default Paragraph Font"/><w:uiPriority w:val="1"/><w:semiHidden/></w:style>` +
     heading(1, 40, 360, 120) + heading(2, 32, 280, 100) + heading(3, 28, 240, 80) +
-    `<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="34"/><w:qFormat/><w:pPr><w:spacing w:after="60"/></w:pPr></w:style>` +
-    `<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>` +
+    `<w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="34"/><w:qFormat/><w:pPr><w:spacing w:after="60"/>${noFi}</w:pPr></w:style>` +
+    ['Header', 'Footer'].map((n) => `<w:style w:type="paragraph" w:styleId="${n}"><w:name w:val="${n.toLowerCase()}"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>${noFi}</w:pPr><w:rPr><w:sz w:val="18"/><w:szCs w:val="18"/></w:rPr></w:style>`).join('') +
+    `<w:style w:type="paragraph" w:styleId="TOC1"><w:name w:val="toc 1"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:pPr><w:tabs><w:tab w:val="right" w:leader="dot" w:pos="${textW}"/></w:tabs><w:spacing w:after="100"/>${noFi}</w:pPr></w:style>` +
+    `<w:style w:type="paragraph" w:styleId="TOCHeading"><w:name w:val="TOC Heading"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:uiPriority w:val="39"/><w:qFormat/><w:pPr><w:spacing w:after="240"/>${noFi}<w:jc w:val="center"/></w:pPr><w:rPr><w:b/><w:bCs/><w:sz w:val="40"/><w:szCs w:val="40"/></w:rPr></w:style>` +
+    `<w:style w:type="paragraph" w:styleId="FootnoteText"><w:name w:val="footnote text"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>${noFi}</w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>` +
     `<w:style w:type="character" w:styleId="FootnoteReference"><w:name w:val="footnote reference"/><w:uiPriority w:val="99"/><w:rPr><w:vertAlign w:val="superscript"/></w:rPr></w:style>` +
     `<w:style w:type="character" w:styleId="CommentReference"><w:name w:val="annotation reference"/><w:uiPriority w:val="99"/><w:rPr><w:sz w:val="16"/><w:szCs w:val="16"/></w:rPr></w:style>` +
-    `<w:style w:type="paragraph" w:styleId="CommentText"><w:name w:val="annotation text"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>` +
+    `<w:style w:type="paragraph" w:styleId="CommentText"><w:name w:val="annotation text"/><w:basedOn w:val="Normal"/><w:uiPriority w:val="99"/><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/>${noFi}</w:pPr><w:rPr><w:sz w:val="20"/><w:szCs w:val="20"/></w:rPr></w:style>` +
     `</w:styles>`;
 }
 
@@ -210,7 +252,10 @@ function numberingXml(orderedCount) {
 function buildDocx(modelIn, opts) {
   opts = opts || {};
   const model = DocModel.sanitizeModel(modelIn);
-  const doc = buildDocument(model, opts.page);
+  const pg = DocModel.sanitizePage(opts.page), textW = DocModel.PAGE_SIZES[pg.size].w - pg.margins.left - pg.margins.right;
+  // hf (opcional): { header, footer, first, title, author, chapter, chapterField }
+  const hf = opts.hf || null, hasH = !!hf && hf.header.on, hasF = !!hf && hf.footer.on;
+  const doc = buildDocument(model, opts.page, { hf, toc: opts.toc });
   const ctx = doc.ctx;
   const hasFn = ctx.fnOrder.length > 0, hasCm = ctx.comments.length > 0;
   const now = new Date().toISOString().replace(/\.\d+Z$/, 'Z');
@@ -222,10 +267,12 @@ function buildDocx(modelIn, opts) {
   const contentTypes = `${HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>` +
     `<Override PartName="/word/document.xml" ContentType="${CT}.document.main+xml"/>${ov('styles.xml', 'styles')}${ov('numbering.xml', 'numbering')}${ov('settings.xml', 'settings')}` +
     (hasFn ? ov('footnotes.xml', 'footnotes') : '') + (hasCm ? ov('comments.xml', 'comments') + ov('commentsExtended.xml', 'commentsExtended') : '') +
+    (hasH ? ov('header1.xml', 'header') : '') + (hasF ? ov('footer1.xml', 'footer') : '') +
     `<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/><Override PartName="/docProps/app.xml" ContentType="application/vnd.openxmlformats-officedocument.extended-properties+xml"/></Types>`;
   const docRels = `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">` +
     rel('rId1', `${REL}/styles`, 'styles.xml') + rel('rId2', `${REL}/numbering`, 'numbering.xml') + rel('rId3', `${REL}/settings`, 'settings.xml') +
-    (hasFn ? rel('rId4', `${REL}/footnotes`, 'footnotes.xml') : '') + (hasCm ? rel('rId5', `${REL}/comments`, 'comments.xml') + rel('rId6', 'http://schemas.microsoft.com/office/2011/relationships/commentsExtended', 'commentsExtended.xml') : '') + '</Relationships>';
+    (hasFn ? rel('rId4', `${REL}/footnotes`, 'footnotes.xml') : '') + (hasCm ? rel('rId5', `${REL}/comments`, 'comments.xml') + rel('rId6', 'http://schemas.microsoft.com/office/2011/relationships/commentsExtended', 'commentsExtended.xml') : '') +
+    (hasH ? rel('rId7', `${REL}/header`, 'header1.xml') : '') + (hasF ? rel('rId8', `${REL}/footer`, 'footer1.xml') : '') + '</Relationships>';
   const settings = `${HEAD}<w:settings xmlns:w="${NS_W}"><w:zoom w:percent="100"/>${model.track ? '<w:trackRevisions/>' : ''}<w:defaultTabStop w:val="720"/><w:characterSpacingControl w:val="doNotCompress"/>` +
     `${hasFn ? '<w:footnotePr><w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>' : ''}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>`;
   const entries = [
@@ -233,12 +280,14 @@ function buildDocx(modelIn, opts) {
     { name: '_rels/.rels', data: `${HEAD}<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>` },
     { name: 'word/_rels/document.xml.rels', data: docRels },
     { name: 'word/document.xml', data: doc.xml },
-    { name: 'word/styles.xml', data: stylesXml(model.defaults) },
+    { name: 'word/styles.xml', data: stylesXml(model.defaults, textW) },
     { name: 'word/numbering.xml', data: numberingXml(doc.orderedCount) },
     { name: 'word/settings.xml', data: settings },
   ];
   if (hasFn) entries.push({ name: 'word/footnotes.xml', data: footnotesXml(ctx) });
   if (hasCm) { entries.push({ name: 'word/comments.xml', data: commentsXml(ctx) }); entries.push({ name: 'word/commentsExtended.xml', data: commentsExtXml(ctx) }); }
+  if (hasH) entries.push({ name: 'word/header1.xml', data: hfXml('header', hf.header, hf, textW) });
+  if (hasF) entries.push({ name: 'word/footer1.xml', data: hfXml('footer', hf.footer, hf, textW) });
   entries.push(
     { name: 'docProps/core.xml', data: `${HEAD}<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:dcmitype="http://purl.org/dc/dcmitype/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${title}</dc:title><dc:creator>${author}</dc:creator><cp:lastModifiedBy>${author}</cp:lastModifiedBy><dcterms:created xsi:type="dcterms:W3CDTF">${created}</dcterms:created><dcterms:modified xsi:type="dcterms:W3CDTF">${now}</dcterms:modified></cp:coreProperties>` },
     { name: 'docProps/app.xml', data: `${HEAD}<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>Grafema</Application><Company>Petricorp</Company><AppVersion>1.1000</AppVersion></Properties>` });
@@ -298,12 +347,19 @@ function readPPr(ppr) {
     const line = parseInt(sp.attrs['w:line'], 10);
     const rule = sp.attrs['w:lineRule'] || 'auto';
     if (Number.isFinite(line) && rule === 'auto') o.lh = Math.round((line / 240) * 100) / 100;
+    const sb = parseInt(sp.attrs['w:before'], 10), sa = parseInt(sp.attrs['w:after'], 10);
+    if (Number.isFinite(sb)) o.sb = sb;
+    if (Number.isFinite(sa)) o.sa = sa;
   }
   const ind = X.kid(ppr, 'w:ind');
   if (ind) {
     const fl = parseInt(ind.attrs['w:firstLine'], 10);
     if (Number.isFinite(fl)) o.fi = fl;
-    if (ind.attrs['w:hanging'] !== undefined) o.fi = 0;
+    const hg = parseInt(ind.attrs['w:hanging'], 10);
+    if (Number.isFinite(hg)) o.fi = -hg;
+    const il = parseInt(ind.attrs['w:left'] || ind.attrs['w:start'], 10), ir = parseInt(ind.attrs['w:right'] || ind.attrs['w:end'], 10);
+    if (Number.isFinite(il)) o.il = il;
+    if (Number.isFinite(ir)) o.ir = ir;
   }
   const np = X.kid(ppr, 'w:numPr');
   if (np) {
@@ -367,19 +423,39 @@ function chain(styles, id) {
 }
 const merge = (list, key) => Object.assign({}, ...list.map((s) => s[key]));
 
-// Notas al pie y comentarios: texto plano por id.
+// Comentarios: texto plano. Notas al pie y al final: runs con negrita, cursiva, etc.
 function paragraphsText(node) {
   return X.kids(node, 'w:p').map((p) => X.find(p, 'w:t').map((t) => X.text(t)).join('')).join('\n').replace(/^ /, '');
 }
-function readFootnotes(xml) {
+function noteParagraphs(node) {
+  const runs = [];
+  X.kids(node, 'w:p').forEach((p, i) => {
+    if (i) runs.push({ br: true });
+    for (const r of X.find(p, 'w:r')) {
+      const rp = readRPr(X.kid(r, 'w:rPr'), null), f = {};
+      for (const k of ['b', 'i', 'u', 's', 'sup', 'sub']) if (rp[k]) f[k] = true;
+      for (const c of r.children) {
+        if (!X.isEl(c)) continue;
+        const text = c.name === 'w:t' ? X.text(c) : c.name === 'w:tab' ? '\t' : '';
+        if (c.name === 'w:br') runs.push({ br: true });
+        const last = runs[runs.length - 1];
+        if (!text) continue;
+        if (last && !last.br && ['b', 'i', 'u', 's', 'sup', 'sub'].every((k) => last[k] === f[k])) last.text += text; else runs.push(Object.assign({ text }, f));
+      }
+    }
+  });
+  if (runs[0] && runs[0].text) { runs[0].text = runs[0].text.replace(/^ /, ''); if (!runs[0].text) runs.shift(); }
+  return runs;
+}
+function readNotes(xml, kind) {
   const out = new Map();
   if (!xml) return out;
-  const root = X.kid(X.parse(xml), 'w:footnotes');
-  for (const fn of X.kids(root, 'w:footnote')) {
+  const root = X.kid(X.parse(xml), `w:${kind}s`);
+  for (const fn of X.kids(root, `w:${kind}`)) {
     const type = fn.attrs['w:type'];
     if (type && type !== 'normal') continue;
     const id = String(fn.attrs['w:id'] || '');
-    if (/^\d+$/.test(id)) out.set(id, paragraphsText(fn));
+    if (/^\d+$/.test(id)) out.set(id, noteParagraphs(fn));
   }
   return out;
 }
@@ -417,7 +493,8 @@ function parseDocx(buf) {
   const theme = readTheme(get('word/theme/theme1.xml'));
   const styles = readStyles(get('word/styles.xml'), theme);
   const numbering = readNumbering(get('word/numbering.xml'));
-  const notesMap = readFootnotes(get('word/footnotes.xml'));
+  const notesMap = readNotes(get('word/footnotes.xml'), 'footnote');
+  const endMap = readNotes(get('word/endnotes.xml'), 'endnote');   // se traen como notas al pie
   const commentsMap = readComments(get('word/comments.xml'), get('word/commentsExtended.xml'));
   const setXml = get('word/settings.xml') || '';
   const track = /<w:trackRevisions\b(?![^>]*w:val="(?:0|false|off)")/.test(setXml);
@@ -438,6 +515,8 @@ function parseDocx(buf) {
     font: baseR.font || DocModel.DEFAULT_DEFAULTS.font,
     size: baseR.size || DocModel.DEFAULT_DEFAULTS.size,
     lh: baseP.lh || 1,
+    sa: (baseP.sa || 0) / 20,
+    fi: Math.max(0, baseP.fi || 0),
   });
 
   const warnings = new Set();
@@ -454,6 +533,8 @@ function parseDocx(buf) {
     const fmt = abs ? abs[String(ilvl)] || abs['0'] : null;
     return fmt && fmt !== 'bullet' && fmt !== 'none';
   };
+
+  const tcOf = (c) => ({ t: c.name === 'w:ins' || c.name === 'w:moveTo' ? 'ins' : 'del', id: 'r' + (c.attrs['w:id'] || '0'), a: c.attrs['w:author'] || '', d: c.attrs['w:date'] || '' });
 
   function paragraph(p) {
     const direct = readPPr(X.kid(p, 'w:pPr'));
@@ -484,12 +565,25 @@ function parseDocx(buf) {
 
     const styleR = isHeading ? {} : merge(sChain, 'rpr');
     let runs = [];
-    const emit = (br) => {
+    const mark = X.kid(X.kid(p, 'w:pPr'), 'w:rPr'), mTc = X.kid(mark, 'w:ins') || X.kid(mark, 'w:del');
+    const emit = (last) => {
       const blk = { t, runs };
       if (eff.align && eff.align !== 'left') blk.align = eff.align;
       if (eff.lh && Math.abs(eff.lh - defaults.lh) > 0.001) blk.lh = eff.lh;
-      if (eff.fi > 0) blk.fi = eff.fi;
+      // En títulos y listas solo cuenta lo puesto a mano; en el texto normal, lo que se aparta del documento.
+      if (t === 'p') {
+        const side = eff.align === 'center' || eff.align === 'right';
+        if ((eff.fi || 0) !== (side ? 0 : defaults.fi)) blk.fi = eff.fi || 0;
+        if ((eff.sa || 0) !== defaults.sa * 20) blk.sa = eff.sa || 0;
+        if (eff.sb) blk.sb = eff.sb;
+        if (eff.il > 0) blk.il = eff.il;
+        if (eff.ir > 0) blk.ir = eff.ir;
+      } else {
+        if (direct.fi > 0) blk.fi = direct.fi;
+        for (const k of t === 'li' ? ['sb', 'sa'] : ['sb', 'sa', 'il', 'ir']) if (direct[k] !== undefined && (k[0] === 's' || direct[k] > 0)) blk[k] = direct[k];
+      }
       if (list) blk.list = list;
+      if (last && mTc) blk.pm = tcOf(mTc);
       blocks.push(blk);
       runs = [];
     };
@@ -527,6 +621,7 @@ function parseDocx(buf) {
               if (!X.isEl(rc)) continue;
               if (rc.name === 'w:t' || rc.name === 'w:delText') pushRun(X.text(rc), rp);
               else if (rc.name === 'w:footnoteReference') { const fid = String(rc.attrs['w:id'] || ''); if (notesMap.has(fid)) runs.push({ fn: 'f' + fid }); }
+              else if (rc.name === 'w:endnoteReference') { const eid = String(rc.attrs['w:id'] || ''); if (endMap.has(eid)) runs.push({ fn: 'e' + eid }); }
               else if (rc.name === 'w:tab') pushRun('\t', rp);
               else if (rc.name === 'w:noBreakHyphen') pushRun('-', rp);
               else if (rc.name === 'w:br' || rc.name === 'w:cr') {
@@ -542,7 +637,7 @@ function parseDocx(buf) {
           case 'w:commentRangeEnd': activeCm.delete(c.attrs['w:id']); break;
           case 'w:ins': case 'w:moveTo': case 'w:del': case 'w:moveFrom': {
             const prevTc = curTc;
-            curTc = { t: c.name === 'w:ins' || c.name === 'w:moveTo' ? 'ins' : 'del', id: 'r' + (c.attrs['w:id'] || '0'), a: c.attrs['w:author'] || '', d: c.attrs['w:date'] || '' };
+            curTc = tcOf(c);
             walkInline(c);
             curTc = prevTc;
             break;
@@ -557,7 +652,7 @@ function parseDocx(buf) {
     walkInline(p);
     // Un párrafo que solo contenía un salto de página no genera párrafo vacío extra.
     const onlyPageBreak = !runs.length && blocks.length && blocks[blocks.length - 1].t === 'pb' && X.find(p, 'w:br').some((b) => b.attrs['w:type'] === 'page') && !X.find(p, 'w:t').length;
-    if (!onlyPageBreak) emit();
+    if (!onlyPageBreak) emit(true);
   }
 
   function walkBody(node, depth) {
@@ -583,7 +678,8 @@ function parseDocx(buf) {
   if (counts.images) warnings.add(`Se omitieron ${counts.images} imagen(es) u objeto(s): Grafema guarda solo texto con formato.`);
   if (counts.tables) warnings.add(`Se convirtieron ${counts.tables} tabla(s) en párrafos de texto simple.`);
 
-  const notes = [...notesMap].map(([id, text]) => ({ id: 'f' + id, text }));
+  const notes = [...notesMap].map(([id, runs]) => ({ id: 'f' + id, runs })).concat([...endMap].map(([id, runs]) => ({ id: 'e' + id, runs })));
+  if (endMap.size) warnings.add(`Se convirtieron ${endMap.size} nota(s) al final en notas al pie.`);
   const comments = [...commentsMap].map(([id, c]) => ({ id: 'c' + id, author: c.author, date: c.date, text: c.text, resolved: c.resolved }));
   const model = DocModel.sanitizeModel({ defaults, blocks, notes, comments, track });
   return { model, meta, page: page ? DocModel.sanitizePage(page) : null, warnings: [...warnings] };

@@ -84,9 +84,9 @@ test('modelo: HTML editable y HTML de impresión (notas numeradas, cambios final
   assert.ok(edit.includes('data-cm="c1"') && edit.includes('<span class="tc del" data-tc="r1" data-tt="del"') && edit.includes('<span class="tc ins" data-tc="r2" data-tt="ins"'));
   const o = { print: true, revisions: 'final' };
   const fin = DM.modelToHtml(m, o);
-  assert.ok(fin.includes('<sup class="fnref">1</sup>'));
+  assert.ok(fin.includes('<sup class="fnref" data-fn="'));
   assert.ok(!fin.includes('muy') && fin.includes('realmente'));
-  assert.deepStrictEqual(o.result.list, [{ n: 1, text: 'Primera línea.\nSegunda línea.' }]);
+  assert.deepStrictEqual(o.result.list.map((x) => [x.n, x.note.text]), [[1, 'Primera línea.\nSegunda línea.']]);
   const mk = DM.modelToHtml(m, { print: true, revisions: 'markup' });
   assert.ok(mk.includes('<del class="rv-del">muy</del>') && mk.includes('<ins class="rv-ins">realmente</ins>'));
 });
@@ -367,13 +367,13 @@ test('PDF ampliado: notas al final del capítulo, índice y cambios marcados', a
   const { pid } = await projectWithContent(t);
   const fin = await t.call('export:preview', { projectId: pid, options: { toc: true, bible: true, maps: true } });
   assert.ok(fin.body.includes('gx-toc') && fin.body.includes('Contenido') && fin.body.includes('Biblia del proyecto') && fin.body.includes('Mapas'));
-  assert.ok(fin.body.includes('<sup class="fnref">1</sup>') && fin.body.includes('gx-notes') && fin.body.includes('Segunda línea.'));
+  assert.ok(fin.body.includes('<sup class="fnref" data-fn="') && fin.body.includes('gx-notes') && fin.body.includes('Segunda línea.'));
   assert.ok(!fin.body.includes('>muy<'), 'por defecto se muestra el texto final');
   const mk = await t.call('export:preview', { projectId: pid, options: { revisions: 'markup' } });
   assert.ok(mk.body.includes('rv-del') && mk.body.includes('rv-ins'));
 });
 
-test('PDF ampliado: se genera en dos pasadas (vertical + mapas horizontales), se une y numera', async () => {
+test('PDF ampliado: biblia y mapas se imprimen antes (el índice necesita sus páginas), se une todo y se numera', async () => {
   const t = await loggedIn();
   const { pid } = await projectWithContent(t);
   const out = path.join(tmp(), 'todo.pdf');
@@ -381,17 +381,18 @@ test('PDF ampliado: se genera en dos pasadas (vertical + mapas horizontales), se
   const r = await t.call('export:pdf', { projectId: pid, options: { bible: true, maps: true, title: 'El libro', author: 'Ana López' } });
   assert.ok(r.ok, JSON.stringify(r));
   assert.strictEqual(r.maps, 1); assert.strictEqual(r.profiles, 3); assert.strictEqual(r.metadata, true);
-  assert.strictEqual(t.state.prints.length, 2);
-  const [main, maps] = t.state.prints;
-  assert.ok(main.html.includes('Biblia del proyecto') && !main.html.includes('<svg'), 'la primera pasada no lleva mapas');
+  assert.strictEqual(t.state.prints.length, 3);
+  const [bible, maps, main] = t.state.prints;
+  assert.ok(bible.html.includes('Biblia del proyecto') && !main.html.includes('<svg') && main.script === true, 'solo el manuscrito se pagina con script');
+  assert.ok(main.html.includes('"extra":{"bible":2,"maps":1}'));
   assert.ok(maps.html.includes('<svg') && !maps.html.includes('Biblia del proyecto'));
   assert.ok(typeof main.pdf.pageSize === 'string' || main.pdf.pageSize.width < main.pdf.pageSize.height);
   assert.ok(maps.pdf.pageSize.width > maps.pdf.pageSize.height, 'los mapas van en horizontal');
   const { PDFDocument } = require('pdf-lib');
   const pdf = await PDFDocument.load(fs.readFileSync(out));
-  assert.strictEqual(pdf.getPageCount(), 4, '2 páginas del manuscrito/biblia + 2 simuladas de mapas');
+  assert.strictEqual(pdf.getPageCount(), 6, '2 páginas simuladas por sección: manuscrito, biblia y mapas');
   assert.ok(pdf.getPage(0).getWidth() < pdf.getPage(0).getHeight());
-  assert.ok(pdf.getPage(2).getWidth() > pdf.getPage(2).getHeight());
+  assert.ok(pdf.getPage(4).getWidth() > pdf.getPage(4).getHeight());
   assert.strictEqual(pdf.getTitle(), 'El libro'); assert.strictEqual(pdf.getAuthor(), 'Ana López');
 });
 

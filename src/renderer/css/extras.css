@@ -55,6 +55,7 @@ html[data-anim='off'] .spinner, html[data-anim='off'] .btn.busy::after { animati
 .ed-content .cm[data-on] { background: color-mix(in srgb, #FFD712 56%, transparent); }
 .ed-content .cm[data-res] { background: transparent; border-bottom: 1px dotted var(--text-2); }
 .ed-content .tc.ins { color: var(--ins); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 2px; background: color-mix(in srgb, var(--ins) 9%, transparent); }
+.ed-content [data-pm]::after { content: '¶'; color: var(--ins); } .ed-content [data-pm='del']::after { color: var(--del); text-decoration: line-through; }
 .ed-content .tc.del { color: var(--del); text-decoration: line-through; background: color-mix(in srgb, var(--del) 8%, transparent); }
 .st-track { display: inline-flex; align-items: center; gap: 6px; color: var(--accent-text); font-weight: 600; }
 .st-track .dot { width: 8px; height: 8px; border-radius: 50%; background: #2E7D32; }
@@ -90,7 +91,8 @@ html[data-anim='off'] .spinner, html[data-anim='off'] .btn.busy::after { animati
 .rv-toggle { align-self: flex-start; font-size: 12.5px; }
 .rv-note { display: flex; gap: 8px; align-items: flex-start; }
 .rv-n { flex: none; width: 24px; height: 24px; margin-top: 4px; border-radius: 50%; border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent-text); font-size: 12px; font-weight: 700; }
-.rv-note.on .rv-ta { border-color: var(--accent); }
+.rv-nt { flex: 1; min-width: 0; padding: 4px 8px; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface-2); color: var(--text-body); font-size: 13px; line-height: 18px; text-align: left; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; cursor: pointer; }
+.rv-nt:hover { border-color: var(--accent); }
 .rv-ta, .cm-ta { display: block; width: 100%; min-height: 34px; padding: 6px 8px; resize: none; overflow: auto; border: 1px solid var(--line); border-radius: var(--r-sm); background: var(--surface); color: var(--text); font: inherit; font-size: 13px; line-height: 18px; }
 .rv-ta:hover, .cm-ta:hover { border-color: var(--btn-line); }
 .rv-ta:focus, .cm-ta:focus { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
@@ -128,17 +130,15 @@ html[data-anim='off'] .spinner, html[data-anim='off'] .btn.busy::after { animati
 .mode-focus .ed-status { opacity: .3; transition: opacity .2s; } .mode-focus .ed-status:hover { opacity: 1; }
 .mode-focus .mode-bar { opacity: 0; transition: opacity .2s; } .mode-focus:hover .mode-bar, .mode-focus .mode-bar:focus-within { opacity: 1; }
 .mode-focus .ed-scroll, .mode-read .ed-scroll { background: var(--paper); }
-.mode-focus .paper { background: transparent; border-color: transparent; box-shadow: none; }
-.mode-focus .ed-content { background-image: none; }
+.mode-focus .paper.flow { background: transparent; border-color: transparent; box-shadow: none; }
 .mode-focus .ch-title { opacity: .45; }
 .mode-focus .ed-content > * { opacity: .3; transition: opacity .22s; }
 .mode-focus .ed-content > .cur, .mode-focus.no-dim .ed-content > * { opacity: 1; }
 
 .mode-read .ed-toolbar { display: none; }
 .mode-read .ed-sheet { padding-top: 56px; }
-.mode-read .paper { width: min(44rem, calc(100vw - 48px)); max-width: 100%; min-height: 0; padding: 12px 40px 80px; background: transparent; border-color: transparent; box-shadow: none; font-size: calc(var(--ed-size) * 1.15 * var(--read-scale, 1)); line-height: 1.75; }
-.mode-read .ch-title { width: min(44rem, calc(100vw - 48px)); padding: 2px 40px; font-size: 24px; line-height: 34px; font-weight: 700; color: var(--text); }
-.mode-read .ed-content { background-image: none; min-height: 0; }
+.mode-read .paper.flow { width: min(44rem, calc(100vw - 48px)); max-width: 100%; min-height: 0; padding: 12px 40px 80px; background: transparent; border-color: transparent; box-shadow: none; font-size: calc(var(--ed-size) * 1.15 * var(--read-scale, 1)); line-height: 1.75; }
+.mode-read .ch-title { pointer-events: none; }
 .mode-read .ed-content .cm { background: transparent; border-bottom: 0; cursor: default; }
 .mode-read .ed-content .tc { background: none; }
 
