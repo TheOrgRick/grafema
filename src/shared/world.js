@@ -1,4 +1,4 @@
-/* Grafema — reglas del mundo de la novela: fechas inventadas, edades y árbol familiar. Sin interfaz, para poder probarlo. */
+/* Grafema — fechas inventadas, edades y árbol familiar. Sin interfaz, para poder probarlo. */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
   else root.GrafemaWorld = factory();

@@ -569,7 +569,7 @@ function createCore(opts) {
       S.writeAtomic(path.join(dir, 'bible.json'), sizeCheckJson(data, 'la biblia'), { backup: true });
       return {};
     },
-    // Partes opcionales del proyecto (mapas del mundo, línea de tiempo, árbol familiar): extra/<parte>.json
+    // Partes opcionales del proyecto (línea de tiempo, árbol familiar): extra/<parte>.json
     'extra:read': async (d) => ({ data: S.readJson(extraFile(d && d.projectId, d && d.part), null).value }),
     'extra:write': async (d) => {
       const file = extraFile(d && d.projectId, d && d.part);

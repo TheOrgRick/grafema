@@ -1,20 +1,8 @@
-/* ========== Mundo: mapas ilustrados, línea de tiempo y árbol familiar ========== */
+/* ========== Línea de tiempo y árbol familiar ========== */
 .wd-head { flex: none; display: flex; align-items: center; gap: 12px; padding: 8px 12px; border-bottom: 1px dotted var(--line); }
 .wd-state { margin-left: auto; font-size: 12px; }
-.wd .btn.on { background: var(--accent-soft); border-color: var(--accent); }
 .wd .select.sm { width: auto; max-width: 200px; }
-.wd-maps { display: flex; gap: 6px; flex-wrap: wrap; }
 .wd-eico { color: var(--accent-text); } .wd-eact { display: flex; justify-content: center; }
-.wd-photo { width: 100%; max-height: 200px; object-fit: cover; border-radius: var(--r); }
-
-.wd-atlas.placing, .wd-atlas.placing .wd-pin { cursor: crosshair; }
-.wd-img { display: block; max-width: none; user-select: none; -webkit-user-drag: none; }
-.wd-pin { position: absolute; width: 0; height: 0; cursor: grab; transform: scale(var(--inv, 1)); outline: 0; }
-.wd-dot { position: absolute; left: -15px; top: -34px; width: 30px; height: 30px; display: grid; place-items: center; color: #0A0A0A; background: var(--nc); border: 2px solid #fff; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); box-shadow: 0 2px 6px rgba(0, 0, 0, .45); }
-.wd-dot .ico { transform: rotate(45deg); }
-.wd-plabel { position: absolute; left: 0; top: 4px; transform: translateX(-50%); padding: 1px 8px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line); color: var(--text); font-size: 12px; line-height: 18px; white-space: nowrap; }
-.wd-pin.sel .wd-plabel { border-color: var(--accent); } .wd-pin.sel { z-index: 2; }
-.wd-pin.sel .wd-dot, .wd-pin:focus-visible .wd-dot { box-shadow: 0 0 0 3px var(--accent), 0 2px 6px rgba(0, 0, 0, .45); }
 
 .wd-tl { flex: 1; min-width: 0; position: relative; padding: 28px 32px 48px; }
 .wd-tlcol { max-width: 720px; margin: 0 auto; display: flex; flex-direction: column; gap: 12px; padding-left: 28px; border-left: 2px solid var(--line); }

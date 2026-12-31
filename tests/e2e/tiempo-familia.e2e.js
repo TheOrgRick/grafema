@@ -4,7 +4,7 @@ const assert = require('assert');
 const { launch, register } = require('./harness');
 const ok = (n) => console.log('  ✓ ' + n);
 (async () => {
-  console.log('\n▶ mundo: mapas, línea de tiempo y árbol (Chromium real)');
+  console.log('\n▶ línea de tiempo y árbol (Chromium real)');
   const t = await launch({ width: 1280, height: 800 }); const p = t.page;
   p.setDefaultTimeout(6000);
   const shot = async (n) => { if (process.env.SHOT) await p.screenshot({ path: `${process.env.SHOT}/${n}.png` }); };
@@ -49,17 +49,7 @@ const ok = (n) => console.log('  ✓ ' + n);
     await p.getByRole('button', { name: 'Calendario' }).click(); await p.getByLabel('Después del año').fill('d. S.'); await p.getByLabel('Meses').fill('Lluvia, 40\nCeniza\nSal, 12'); await p.getByRole('button', { name: 'Guardar', exact: true }).click();
     assert.ok(await p.getByText('4 de Sal de 1978 d. S.').isVisible()); ok('calendario inventado'); await saved();
 
-    // ---------- mapa del mundo ----------
-    await p.getByRole('radio', { name: 'Mapas del mundo' }).click(); await p.getByRole('button', { name: 'Elegir imagen' }).waitFor();
-    const png = Buffer.from((await p.evaluate(() => { const c = document.createElement('canvas'); c.width = 900; c.height = 600; const x = c.getContext('2d'); x.fillStyle = '#7fa8b8'; x.fillRect(0, 0, 900, 600); x.fillStyle = '#d8c79a'; x.beginPath(); x.ellipse(430, 300, 320, 210, 0.2, 0, 7); x.fill(); x.fillStyle = '#8fa86b'; x.beginPath(); x.ellipse(330, 260, 120, 80, 0, 0, 7); x.fill(); return c.toDataURL('image/png'); })).split(',')[1], 'base64');
-    await p.getByLabel('Elegir la imagen del mapa').setInputFiles({ name: 'La isla.png', mimeType: 'image/png', buffer: png }); await p.locator('.wd-img').waitFor();
-    const im = await p.locator('.wd-img').boundingBox(); await p.mouse.dblclick(im.x + im.width * 0.4, im.y + im.height * 0.5); await p.locator('input[data-f=pin]').fill('Faro viejo');
-    await p.getByRole('button', { name: 'Marcador', exact: true }).click(); await p.mouse.click(im.x + im.width * 0.6, im.y + im.height * 0.6);
-    await side('Unir a un perfil').click(); await p.getByLabel('Buscar perfil').fill('Marta'); await p.keyboard.press('Enter'); await p.locator('.wd-plabel', { hasText: 'Marta' }).waitFor(); assert.strictEqual(await p.locator('.wd-pin').count(), 2); ok('subir un mapa y poner marcadores, uno unido a un perfil');
-    const d = await p.locator('.wd-pin', { hasText: 'Faro viejo' }).locator('.wd-dot').boundingBox(); await p.mouse.move(d.x + 15, d.y + 15); await p.mouse.down(); await p.mouse.move(d.x + 15 + im.width * 0.1, d.y + 15, { steps: 5 }); await p.mouse.up(); await saved(); await shot('mundo');
-    let a = await read('atlas'); const [q, r] = a.maps[0].pins; assert.ok(Math.abs(q.x - 0.5) < 0.01 && Math.abs(q.y - 0.5) < 0.01, JSON.stringify(q)); assert.ok(Math.abs(r.x - 0.6) < 0.01); ok('arrastrar un marcador lo deja donde se suelta');
-    await p.getByRole('button', { name: 'Opciones del mapa' }).click(); await p.getByRole('menuitem', { name: 'Eliminar mapa' }).click(); assert.strictEqual(await p.locator('.wd-img').count(), 0); await p.getByRole('button', { name: 'Deshacer' }).last().click(); await p.locator('.wd-img').waitFor(); ok('eliminar un mapa se puede deshacer'); await saved();
-    await p.locator('[data-nav=home]').click(); await p.waitForSelector('.home'); await p.locator('[data-nav=world]').click(); await p.locator('.wd-plabel').first().waitFor(); assert.strictEqual(await p.locator('.wd-pin').count(), 2); ok('todo sigue ahí al volver');
+    await p.locator('[data-nav=home]').click(); await p.waitForSelector('.home'); await p.locator('[data-nav=world]').click(); await p.locator('.wd-ev').first().waitFor(); assert.strictEqual(await p.locator('.wd-ev').count(), 3); ok('todo sigue ahí al volver');
     assert.deepStrictEqual(t.errors, []); ok('sin errores de consola');
   } catch (e) { console.log('  ✗ FALLO:', e.stack.slice(0, 900)); await shot('fallo'); process.exitCode = 1; } finally { await t.close(); }
 })();

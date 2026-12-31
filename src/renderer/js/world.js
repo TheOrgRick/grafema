@@ -1,22 +1,19 @@
-/* Grafema — Mundo: mapas ilustrados, línea de tiempo y árbol familiar, unidos a los perfiles de la biblia. */
+/* Grafema — Línea de tiempo y árbol familiar, unidos a los perfiles de la biblia. */
 (function () {
   'use strict';
   const G = window.G;
   const h = G.h;
   const W = window.GrafemaWorld;
   const sv = (t, a) => h('svg:' + t, a);
-  Object.assign(G.icons, {
-    globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 3.8 5.6 3.8 9s-1.2 6.4-3.8 9c-2.6-2.6-3.8-5.6-3.8-9S9.4 5.6 12 3z"/>',
-    family: '<rect x="3" y="4" width="7" height="5" rx="1.2"/><rect x="14" y="4" width="7" height="5" rx="1.2"/><rect x="8.5" y="15" width="7" height="5" rx="1.2"/><path d="M10 6.5h4M12 6.5V15"/>',
-  });
-  const TABS = [{ value: 'atlas', label: 'Mapas del mundo', icon: 'globe' }, { value: 'timeline', label: 'Línea de tiempo', icon: 'clock' }, { value: 'family', label: 'Árbol familiar', icon: 'family' }];
+  G.icons.family = '<rect x="3" y="4" width="7" height="5" rx="1.2"/><rect x="14" y="4" width="7" height="5" rx="1.2"/><rect x="8.5" y="15" width="7" height="5" rx="1.2"/><path d="M10 6.5h4M12 6.5V15"/>';
+  const TABS = [{ value: 'timeline', label: 'Línea de tiempo', icon: 'clock' }, { value: 'family', label: 'Árbol familiar', icon: 'family' }];
   const KINDS = { event: 'Suceso', birth: 'Nacimiento', death: 'Muerte' };
-  let lastTab = 'atlas';
+  let lastTab = 'timeline';
 
   // Desplazar y acercar un lienzo. `free(e)` dice si el puntero puede arrastrar el fondo.
   function panZoom(canvas, world, o) {
     const v = { x: 0, y: 0, k: 1 };
-    const apply = () => { world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k})`; world.style.setProperty('--inv', 1 / v.k); };
+    const apply = () => { world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.k})`; };
     const at = (k, sx, sy) => { k = G.clamp(k, o.min, o.max); v.x = sx - ((sx - v.x) / v.k) * k; v.y = sy - ((sy - v.y) / v.k) * k; v.k = k; apply(); };
     let drag = null;
     canvas.addEventListener('wheel', (e) => { e.preventDefault(); const r = canvas.getBoundingClientRect(); at(v.k * Math.exp(-e.deltaY * (e.ctrlKey ? 0.01 : 0.0016)), e.clientX - r.left, e.clientY - r.top); }, { passive: false });
@@ -47,7 +44,7 @@
 
     const stateEl = h('span', { class: 'dim wd-state', 'aria-live': 'polite' });
     const bar = h('div', { class: 'mm-toolbar' }), body = h('div', { class: 'mm-body' });
-    const tabs = G.seg(TABS, lastTab, (v) => open(v), 'Sección del mundo');
+    const tabs = G.seg(TABS, lastTab, (v) => open(v), 'Línea de tiempo o árbol familiar');
     container.className = 'mm wd';
     container.append(h('div', { class: 'wd-head' }, tabs, stateEl), bar, body);
     let inst = null, token = 0;
@@ -70,7 +67,7 @@
       if (inst) inst.destroy();
       inst = null; lastTab = tab; tabs.set(tab); G.clear(bar); G.clear(body); stateEl.textContent = '';
       try {
-        const made = await { atlas, timeline, family }[tab](sel);
+        const made = await { timeline, family }[tab](sel);
         if (mine !== token) { made.destroy(); return; }
         inst = made; G.clear(body); bar.append(...made.bar); body.append(...made.body); made.mount();
       } catch (e) { G.clear(body).append(h('div', { class: 'empty' }, G.icon('warn', 32), h('div', { class: 'strong' }, 'No se pudo abrir esta sección'), h('div', {}, G.errMsg(e)))); }
@@ -104,86 +101,6 @@
     const chip = (id, off) => h('span', { class: 'chip link-chip' }, h('span', { class: 'dot', style: { background: colorOf(id) } }), h('button', { type: 'button', class: 'chip-name', title: 'Abrir en la biblia', disabled: !profById(id), onclick: () => G.go('bible', { select: id }) }, nameOf(id)), off ? h('button', { type: 'button', 'aria-label': 'Quitar ' + nameOf(id), onclick: off }, G.icon('close', 12)) : null);
     const face = (id, cls) => { const src = photoOf(id); return src ? h('img', { class: cls, src, alt: '', draggable: 'false' }) : h('span', { class: cls + ' none' }, G.icon((typeById((profById(id) || {}).typeId) || {}).icon || 'user', 18)); };
     const text = (tag, value, attrs, onInput) => { const el = h(tag, Object.assign({ class: tag === 'textarea' ? 'textarea' : 'input', spellcheck: 'true', lang: 'es', value: value || '' }, attrs)); if (tag === 'textarea') el.value = value || ''; el.addEventListener('input', () => onInput(el.value)); return el; };
-
-    // ============================================================ mapas del mundo
-    // shortcut: las imágenes van dentro de atlas.json y se reescriben al mover un marcador; pasarlas a archivos si alguien usa más de unas 10 ilustraciones
-    async function atlas() {
-      const p = await part('atlas', { maps: [], last: null }), d = p.data;
-      const cur = () => d.maps.find((m) => m.id === d.last) || d.maps[0] || null;
-      let sel = null, placing = false;
-      const world = h('div', { class: 'mm-world' }), canvas = h('div', { class: 'mm-canvas wd-atlas', tabindex: '0', role: 'application', 'aria-label': 'Mapa del mundo' }, world), insp = h('aside', { class: 'mm-insp scroll', 'aria-label': 'Detalles del marcador' });
-      const pz = panZoom(canvas, world, { min: 0.05, max: 8, free: (e) => !placing && !e.target.closest('.wd-pin,button') });
-      const file = h('input', { type: 'file', accept: 'image/*', hidden: true, 'aria-label': 'Elegir la imagen del mapa' });
-      let replacing = null;
-      const choose = (m) => { replacing = m || null; file.click(); };
-      file.addEventListener('change', async () => {
-        const f = file.files[0]; file.value = ''; if (!f) return;
-        try {
-          const image = await G.fileToDataUrl(f, 2400), im = new Image(); im.src = image; await im.decode();
-          if (replacing) Object.assign(replacing, { image, w: im.width, h: im.height });
-          else { const m = { id: G.uid(), name: f.name.replace(/\.[^.]+$/, '').slice(0, 60) || 'Mapa', image, w: im.width, h: im.height, pins: [] }; d.maps.push(m); d.last = m.id; sel = null; }
-          p.saver.touch(); draw(); fit();
-        } catch (e) { G.toast(G.errMsg(e), { kind: 'err' }); }
-      });
-      const maps = h('div', { class: 'wd-maps' }), addBtn = tool('pin', 'Marcador', () => setPlacing(!placing)), moreBtn = h('button', { class: 'ibtn', type: 'button', 'aria-label': 'Opciones del mapa', title: 'Opciones del mapa', onclick: () => G.menu(moreBtn, [
-        { icon: 'edit', label: 'Cambiar nombre', onClick: async () => { const m = cur(), v = await G.prompt({ title: 'Nombre del mapa', value: m.name, maxlength: 60 }); if (v) { m.name = v; p.saver.touch(); draw(); } } },
-        { icon: 'image', label: 'Cambiar imagen', onClick: () => choose(cur()) },
-        { separator: true }, { icon: 'trash', label: 'Eliminar mapa', danger: true, onClick: () => { const m = cur(); undoable(p, `Se eliminó «${m.name}».`, () => { d.maps = d.maps.filter((x) => x !== m); d.last = null; sel = null; }, () => { draw(); fit(); }); } }]) }, G.icon('more', 18));
-      const goMap = (id) => { d.last = id; sel = null; p.saver.touch(); draw(); fit(); };
-      const fit = () => { const m = cur(); if (m) pz.fit(m.w, m.h); };
-      const pin = () => { const m = cur(); return m && m.pins.find((x) => x.id === sel); };
-      const label = (x) => (x.profileId ? nameOf(x.profileId) : (x.label || '').trim() || 'Marcador');
-      function setPlacing(on) { placing = on; canvas.classList.toggle('placing', on); addBtn.classList.toggle('on', on); addBtn.setAttribute('aria-pressed', on); if (on) G.toast('Haz clic en el lugar del mapa. Esc cancela.', { ms: 3000 }); }
-      function put(e) {
-        const m = cur(), [x, y] = pz.toWorld(e.clientX, e.clientY); if (!m || x < 0 || y < 0 || x > m.w || y > m.h) return;
-        const n = { id: G.uid(), x: x / m.w, y: y / m.h, profileId: null, label: '', notes: '', mapId: null };
-        m.pins.push(n); sel = n.id; setPlacing(false); p.saver.touch(); draw(); const i = G.$('input[data-f=pin]', insp); if (i) i.focus();
-      }
-      let drag = null;
-      canvas.addEventListener('pointerdown', (e) => {
-        const el = e.target.closest('.wd-pin'); if (placing && !el) { e.preventDefault(); put(e); return; }
-        if (!el) { if (!e.target.closest('button')) { if (sel) choosePin(null); canvas.focus(); } return; }
-        const n = cur().pins.find((x) => x.id === el.dataset.id), [x, y] = pz.toWorld(e.clientX, e.clientY); choosePin(n.id);
-        drag = { n, sx: x, sy: y, x: n.x, y: n.y, moved: false }; canvas.setPointerCapture(e.pointerId);
-      });
-      canvas.addEventListener('pointermove', (e) => {
-        if (!drag) return; const m = cur(), [x, y] = pz.toWorld(e.clientX, e.clientY);
-        if (!drag.moved && Math.hypot(x - drag.sx, y - drag.sy) * pz.v.k < 3) return;
-        drag.moved = true; drag.n.x = G.clamp(drag.x + (x - drag.sx) / m.w, 0, 1); drag.n.y = G.clamp(drag.y + (y - drag.sy) / m.h, 0, 1); drawPins();
-      });
-      canvas.addEventListener('pointerup', () => { if (drag && drag.moved) p.saver.touch(); drag = null; });
-      canvas.addEventListener('dblclick', (e) => { const el = e.target.closest('.wd-pin'); if (!el) return put(e); const n = cur().pins.find((x) => x.id === el.dataset.id); if (n.mapId && d.maps.some((m) => m.id === n.mapId)) goMap(n.mapId); });
-      canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape') setPlacing(false); else if (e.key === 'Delete' && pin()) removePin(); else if (e.key === 'Enter' && e.target.dataset.id) { sel = e.target.dataset.id; draw(); } });
-      const removePin = () => undoable(p, 'Se quitó el marcador.', () => { const m = cur(); m.pins = m.pins.filter((x) => x.id !== sel); sel = null; }, draw);
-      const choosePin = (id) => { sel = id; drawPins(); drawInsp(); }; // sin rehacer la imagen: si se cambia bajo el puntero se pierde el doble clic
-      function drawPins() {
-        G.$$('.wd-pin', world).forEach((x) => x.remove()); const m = cur(); if (!m) return;
-        for (const n of m.pins) {
-          const el = h('div', { class: 'wd-pin' + (n.id === sel ? ' sel' : ''), 'data-id': n.id, tabindex: '0', role: 'button', 'aria-label': label(n), style: { left: n.x * m.w + 'px', top: n.y * m.h + 'px' } }, h('span', { class: 'wd-dot' }, G.icon(n.mapId ? 'globe' : ((typeById((profById(n.profileId) || {}).typeId) || {}).icon || 'pin'), 14)), h('span', { class: 'wd-plabel' }, label(n)));
-          el.style.setProperty('--nc', n.profileId ? colorOf(n.profileId) : '#FFD712'); world.appendChild(el);
-        }
-      }
-      function draw() {
-        const m = cur(); G.clear(maps); G.clear(world); G.$$('.mm-empty', canvas).forEach((x) => x.remove());
-        d.maps.forEach((x) => maps.appendChild(h('button', { class: 'btn sm' + (x === m ? ' on' : ''), type: 'button', 'aria-pressed': String(x === m), onclick: () => goMap(x.id) }, x.name)));
-        addBtn.disabled = moreBtn.disabled = !m;
-        if (m) { world.appendChild(h('img', { class: 'wd-img', src: m.image, alt: m.name, width: m.w, height: m.h, draggable: 'false' })); drawPins(); }
-        else canvas.appendChild(emptyState('globe', 'Pon tu mundo en el mapa', 'Sube un dibujo, un plano o una ilustración y coloca marcadores unidos a los lugares y personajes de tu biblia.', tool('image', 'Elegir imagen', () => choose(), true)));
-        drawInsp();
-      }
-      function drawInsp() {
-        G.clear(insp); const m = cur(), n = pin(); insp.classList.toggle('empty-insp', !n);
-        if (!n) { insp.append(sec(h('h2', { class: 'strong' }, m ? m.name : 'Mapas del mundo'), h('ul', { class: 'mi-tips' }, ['Doble clic en el mapa: pone un marcador.', 'Arrastra un marcador para moverlo.', 'Un marcador puede abrir otro mapa, por ejemplo el plano de una ciudad.', 'Rueda del ratón: acercar y alejar.'].map((t) => h('li', {}, t)))), m && m.pins.length ? sec(h('div', { class: 'lbl' }, 'Marcadores'), m.pins.map((x) => h('button', { class: 'link-btn', type: 'button', onclick: () => { sel = x.id; draw(); } }, label(x)))) : ''); return; }
-        const link = h('button', { class: 'btn sm', type: 'button', onclick: () => pickProfile(link, { pick: (id) => { n.profileId = id; p.saver.touch(); draw(); } }) }, G.icon('link', 14), 'Unir a un perfil');
-        const into = h('select', { class: 'select' }, h('option', { value: '' }, 'Ninguno'), d.maps.filter((x) => x !== m).map((x) => h('option', { value: x.id, selected: x.id === n.mapId }, x.name))); into.addEventListener('change', () => { n.mapId = into.value || null; p.saver.touch(); draw(); });
-        insp.append(n.profileId ? sec(photoOf(n.profileId) ? h('img', { class: 'wd-photo', src: photoOf(n.profileId), alt: '' }) : null, h('h2', { class: 'strong' }, nameOf(n.profileId)), h('div', { class: 'row wrap' }, h('button', { class: 'btn sm', type: 'button', disabled: !profById(n.profileId), onclick: () => G.go('bible', { select: n.profileId }) }, G.icon('book', 14), 'Abrir perfil'), h('button', { class: 'btn sm ghost', type: 'button', onclick: () => { n.label = profById(n.profileId) ? nameOf(n.profileId) : n.label; n.profileId = null; p.saver.touch(); draw(); } }, 'Separar')))
-          : sec(G.field('Nombre', text('input', n.label, { type: 'text', maxlength: 80, 'data-f': 'pin' }, (v) => { n.label = v; p.saver.touch(); drawPins(); })).el, link),
-        sec(G.field('Notas', text('textarea', n.notes, { rows: 4 }, (v) => { n.notes = v; p.saver.touch(); })).el),
-        sec(G.field('Abre el mapa', into).el, n.mapId && d.maps.some((x) => x.id === n.mapId) ? h('button', { class: 'btn sm', type: 'button', onclick: () => goMap(n.mapId) }, G.icon('globe', 14), 'Ir a ese mapa') : null),
-        sec(h('button', { class: 'btn sm danger', type: 'button', onclick: removePin }, G.icon('trash', 14), 'Quitar marcador')));
-      }
-      return p.inst = { saver: p.saver, bar: [tool('image', 'Nuevo mapa', () => choose()), addBtn, maps, moreBtn, ...zoomBtns(fit, pz.zoom), file], body: [canvas, insp], mount() { draw(); fit(); }, destroy() { p.saver.destroy(); } };
-    }
 
     // ============================================================ línea de tiempo
     async function timeline() {
