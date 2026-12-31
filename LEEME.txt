@@ -60,8 +60,11 @@ NOVEDADES DE LA VERSION 1.1
   horizontal) y un indice. Cada seccion es opcional.
 * Panel lateral con tres pestanas: Capitulos, Esquema (navegacion por
   encabezados) y Revision (notas al pie, comentarios y cambios).
-* Notas al pie (Ctrl+Alt+F): numeradas solas; reales en el .docx y al final de
-  cada capitulo en el PDF.
+* Notas al pie (Ctrl+Alt+F): numeradas solas; se escriben al pie de su hoja y
+  salen igual en el PDF y en el .docx.
+* Hojas reales en el editor, con encabezado y pie de pagina configurables
+  (boton Pagina). Al pegar desde Word se conserva el formato; Ctrl+Mayus+V pega
+  solo el texto.
 * Comentarios en el margen (Ctrl+Alt+M), con resolver y reabrir.
 * Control de cambios (Ctrl+Mayus+T): lo que escribes y borras queda marcado;
   se acepta o rechaza cambio por cambio o todos a la vez. Compatible con Word.

@@ -107,21 +107,22 @@ const results = []; const ok = (n) => { results.push(n); console.log('  ✓ ' + 
     await ed.click(); await setCaret('first', 7);
     await p.keyboard.press('Control+Alt+f');
     assert.strictEqual(await p.locator('.fn').count(), 1);
-    assert.strictEqual(await p.locator('.side-tab.on').innerText().then((x) => x.replace(/\d+/, '').trim()), 'Revisión');
-    await p.locator('.rv-note textarea').fill('Primera nota\ncon dos líneas');
+    // El cursor pasa a la nota, al pie de la misma hoja.
+    assert.strictEqual(await p.evaluate(() => document.activeElement.className), 'pn-t');
+    await p.keyboard.type('Primera nota'); await p.keyboard.press('Enter'); await p.keyboard.type('con dos líneas');
     await ed.click(); await p.keyboard.press('End'); await p.keyboard.press('Control+Alt+f');
     assert.strictEqual(await p.locator('.fn').count(), 2);
     // El número lo dibuja un contador CSS (se renumera solo al agregar o quitar notas).
     const css = await p.evaluate(() => { const s = document.querySelectorAll('.ed-content .fn'); return [getComputedStyle(s[0]).counterIncrement, getComputedStyle(s[1]).counterIncrement, getComputedStyle(s[1], '::after').content, getComputedStyle(document.querySelector('.ed-content')).counterReset]; });
     assert.deepStrictEqual(css, ['gfn 1', 'gfn 1', 'counter(gfn)', 'gfn 0'], 'numeración automática');
-    await p.locator('.rv-note textarea').nth(1).fill('Segunda');
+    await p.keyboard.type('Segunda');
     let m = await saved();
     assert.deepStrictEqual(m.notes.map((n) => n.text), ['Primera nota\ncon dos líneas', 'Segunda']);
     assert.strictEqual(DM.plainText(m), 'Era una noche oscura y fría de noviembre.');
     await reopen();
     assert.strictEqual(await p.locator('.fn').count(), 2);
     await p.locator('.fn').first().click();
-    assert.strictEqual(await p.locator('.rv-note textarea').first().inputValue(), 'Primera nota\ncon dos líneas');
+    assert.strictEqual(await p.locator('.pn-t').first().innerText(), 'Primera nota\ncon dos líneas');
     // borrar una marca elimina su nota
     await ed.click(); await p.keyboard.press('End'); await p.keyboard.press('Backspace');
     assert.strictEqual(await p.locator('.fn').count(), 1);
@@ -137,6 +138,7 @@ const results = []; const ok = (n) => { results.push(n); console.log('  ✓ ' + 
     assert.strictEqual(await p.locator('.ed-content .cm').innerText(), 'una noche');
     await p.keyboard.type('¿Seguro que es de noche?');
     assert.strictEqual(await p.locator('.cm-col').isVisible(), true);
+    await p.waitForTimeout(400);   // el panel lateral termina de abrirse y el zoom se ajusta
     const noOverflow = await p.evaluate(() => { const c = document.querySelector('.cm-col').getBoundingClientRect(), s = document.querySelector('.ed-scroll').getBoundingClientRect(); return c.right <= s.right + 1; });
     assert.ok(noOverflow, 'la columna de comentarios cabe en el área de edición');
     m = await saved();
@@ -275,13 +277,13 @@ const results = []; const ok = (n) => { results.push(n); console.log('  ✓ ' + 
     await p.getByRole('button', { name: 'Agregar una nota en el centro' }).click(); await p.waitForTimeout(100);
     assert.strictEqual(await p.locator('.mm-node').count(), 2);
     await p.locator('.map-tab', { hasText: 'Mapa 1' }).click();
-    await p.waitForFunction(() => document.querySelector('.map-tab.on .ellip').textContent === 'Mapa 1');
+    await p.waitForFunction(() => document.querySelector('.map-tab.on .ellip')?.textContent === 'Mapa 1');
     assert.strictEqual(await p.locator('.mm-node').count(), 1, 'cada mapa conserva sus nodos');
     // renombrar
     await p.getByRole('button', { name: 'Opciones de este mapa' }).click();
     await p.getByRole('menuitem', { name: 'Renombrar mapa' }).click();
     await p.getByLabel('Nombre del mapa').fill('Personajes'); await p.getByRole('button', { name: 'Renombrar' }).click();
-    await p.waitForFunction(() => document.querySelector('.map-tab.on .ellip').textContent === 'Personajes');
+    await p.waitForFunction(() => document.querySelector('.map-tab.on .ellip')?.textContent === 'Personajes');
     // duplicar
     await p.getByRole('button', { name: 'Opciones de este mapa' }).click();
     await p.getByRole('menuitem', { name: 'Duplicar mapa' }).click();
@@ -295,7 +297,7 @@ const results = []; const ok = (n) => { results.push(n); console.log('  ✓ ' + 
     await p.waitForFunction(() => document.querySelectorAll('.map-tab').length === 2);
     // se recuerda el último mapa abierto
     await p.locator('.map-tab', { hasText: 'Tramas' }).click();
-    await p.waitForFunction(() => document.querySelector('.map-tab.on .ellip').textContent === 'Tramas');
+    await p.waitForFunction(() => document.querySelector('.map-tab.on .ellip')?.textContent === 'Tramas');
     await p.evaluate(() => G.go('bible')); await p.waitForTimeout(200);
     await p.evaluate(() => G.go('map')); await p.waitForSelector('.mm-canvas');
     assert.strictEqual(await p.locator('.map-tab.on .ellip').innerText(), 'Tramas', 'abre el último mapa usado');

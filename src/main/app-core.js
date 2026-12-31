@@ -22,7 +22,7 @@ const SPELL_LANGS = ['es-MX', 'es-ES', 'es-419', 'es', 'en-US', 'en-GB', 'fr', '
 
 function defaultConfig() {
   return {
-    theme: 'dark', material: 'mica', paper: 'auto', navCollapsed: false, animations: true,
+    theme: 'dark', material: 'mica', paper: 'auto', navCollapsed: false, animations: true, pageView: true,   // hojas separadas; false = texto continuo
     window: { width: 1280, height: 800 },
     backupDir: '',
     spell: ['es-MX', 'en-US'],
@@ -40,6 +40,7 @@ function sanitizeConfig(raw) {
     paper: PAPERS.includes(r.paper) ? r.paper : d.paper,
     navCollapsed: typeof r.navCollapsed === 'boolean' ? r.navCollapsed : d.navCollapsed,
     animations: typeof r.animations === 'boolean' ? r.animations : d.animations,
+    pageView: typeof r.pageView === 'boolean' ? r.pageView : d.pageView,
     window: {
       width: num(r.window && r.window.width, 640, 7680, d.window.width),
       height: num(r.window && r.window.height, 480, 4320, d.window.height),
@@ -584,7 +585,7 @@ function createCore(opts) {
       });
       if (!file) return { canceled: true };
       const out = /\.docx$/i.test(file) ? file : file + '.docx';
-      S.writeAtomic(out, buildDocx(model, { title: ch.title, author: p.author, page: p.page }));
+      S.writeAtomic(out, buildDocx(model, { title: ch.title, author: p.author, page: p.page, hf: Object.assign(DocModel.pageHf(p.page), { title: p.name, author: p.author || authorName(), chapter: ch.title }) }));
       lastExported = out;
       return { path: out };
     },
@@ -752,7 +753,7 @@ function createCore(opts) {
     'export:preview': async (d) => {
       const p = readProject(d && d.projectId);
       const parts = Exporter.buildParts(p, { name: authorName() }, loadChaptersWithModels(p), d && d.options, exportExtra(p, d && d.options));
-      return { css: parts.css, body: parts.previewBody, options: parts.opts, geometry: parts.geo, chapters: parts.chapters, maps: parts.mapPages.length, profiles: parts.bibleCount };
+      return { css: parts.css, body: parts.previewBody, options: parts.opts, geometry: parts.geo, pager: parts.pager, chapters: parts.chapters, maps: parts.mapPages.length, profiles: parts.bibleCount };
     },
     'export:sources': async (d) => {
       const pid = d && d.projectId; projDir(pid);
@@ -767,17 +768,20 @@ function createCore(opts) {
       const p = readProject(d && d.projectId);
       if (!deps.printPdf) throw new AppError('NO_PDF', 'La exportación a PDF no está disponible en este entorno.');
       const parts = Exporter.buildParts(p, { name: authorName() }, loadChaptersWithModels(p), d && d.options, exportExtra(p, d && d.options));
-      if (!parts.hasMain && !parts.mapPages.length) throw new AppError('NO_CHAPTERS', 'Elige al menos una sección con contenido (capítulos, biblia o mapas).');
+      if (!parts.hasMain && !parts.bibleBody && !parts.mapPages.length) throw new AppError('NO_CHAPTERS', 'Elige al menos una sección con contenido (capítulos, biblia o mapas).');
       const file = await deps.dialog.save({
         title: 'Exportar a PDF', defaultPath: safeFileName(parts.opts.title, 'manuscrito') + '.pdf',
         filters: [{ name: 'Documento PDF (*.pdf)', extensions: ['pdf'] }],
       });
       if (!file) return { canceled: true };
       const out = /\.pdf$/i.test(file) ? file : file + '.pdf';
-      let buf = parts.hasMain ? await deps.printPdf({ html: Exporter.buildHtml(parts), pdf: Exporter.pdfOptions(parts) }) : null;
-      if (parts.mapPages.length) {
-        const mapsBuf = await deps.printPdf({ html: Exporter.buildMapsHtml(parts), pdf: Exporter.mapsPdfOptions(parts) });
-        try { buf = await Exporter.mergePdfs(buf, mapsBuf, parts.opts); } catch (e) { throw new AppError('PDF_MERGE', 'No se pudieron unir los mapas al PDF: ' + (e && e.message || e)); }
+      // Primero lo que va al final, para que el índice conozca sus números de página.
+      const others = [], extra = { bible: 0, maps: 0 };
+      if (parts.bibleBody) { const b = await deps.printPdf({ html: Exporter.buildBibleHtml(parts), pdf: Exporter.biblePdfOptions(parts) }); others.push(b); extra.bible = await Exporter.pageCount(b); }
+      if (parts.mapPages.length) { others.push(await deps.printPdf({ html: Exporter.buildMapsHtml(parts), pdf: Exporter.mapsPdfOptions(parts) })); extra.maps = parts.mapPages.length; }
+      let buf = parts.hasMain ? await deps.printPdf({ html: Exporter.buildHtml(parts, extra), pdf: Exporter.pdfOptions(parts), script: true }) : null;
+      if (others.length) {
+        try { buf = await Exporter.mergePdfs(buf, others, parts.opts); } catch (e) { throw new AppError('PDF_MERGE', 'No se pudieron unir las secciones del PDF: ' + (e && e.message || e)); }
       }
       let metadata = true;
       try {
@@ -798,7 +802,7 @@ function createCore(opts) {
     },
     'export:docx': async (d) => {
       const p = readProject(d && d.projectId);
-      const { opts: o, model } = Exporter.buildManuscriptModel(p, { name: authorName() }, loadChaptersWithModels(p), d && d.options);
+      const { opts: o, model, hf, toc } = Exporter.buildManuscriptModel(p, { name: authorName() }, loadChaptersWithModels(p), d && d.options);
       if (!model.blocks.length) throw new AppError('NO_CHAPTERS', 'Selecciona al menos un capítulo para exportar.');
       const file = await deps.dialog.save({
         title: 'Exportar manuscrito a .docx', defaultPath: safeFileName(o.title, 'manuscrito') + '.docx',
@@ -806,7 +810,7 @@ function createCore(opts) {
       });
       if (!file) return { canceled: true };
       const out = /\.docx$/i.test(file) ? file : file + '.docx';
-      S.writeAtomic(out, buildDocx(model, { title: o.title, author: o.author, page: p.page }));
+      S.writeAtomic(out, buildDocx(model, { title: o.title, author: o.author, page: p.page, hf, toc }));
       lastExported = out;
       return { path: out };
     },

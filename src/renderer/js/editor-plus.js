@@ -16,13 +16,13 @@
     const on = (t, ev, fn, o) => { t.addEventListener(ev, fn, o); cleanups.push(() => t.removeEventListener(ev, fn, o)); };
     const author = () => (G.state.config && G.state.config.author) || (G.state.user && G.state.user.name) || 'Autor';
 
-    let notes = new Map();      // id -> texto de la nota al pie
+    let notes = new Map();      // id -> { id, text, runs? } de la nota al pie
     let comments = new Map();   // id -> { id, author, date, text, resolved }
     let track = false;          // control de cambios
     let mode = null;            // null | 'focus' | 'read'
     let sideTab = 'chapters';   // chapters | outline | review
     let marginOn = true, showResolved = false, typewriter = true, dimOthers = true;
-    let activeCm = null, activeNote = null, sideWasOpen = true, hinted = false;
+    let activeCm = null, sideWasOpen = true;
     let busy = false;           // evita reentradas mientras Grafema ejecuta sus propios comandos de edición
     let readScale = 1, outlineActive = -1;
     const cards = new Map();    // tarjetas del margen por id de comentario
@@ -36,17 +36,17 @@
 
     // ====================================================================== estado del documento
     function load(model) {
-      notes = new Map((model.notes || []).map((n) => [n.id, n.text || '']));
+      notes = new Map((model.notes || []).map((n) => [n.id, n]));
       comments = new Map((model.comments || []).map((c) => [c.id, Object.assign({}, c)]));
       track = !!model.track;
-      activeCm = null; activeNote = null;
+      activeCm = null;
       syncTrackUI();
       applyReadonly();
       paintResolved();
       scheduleLayout();
     }
     function serialize() {
-      return DM.domToModel(getEd(), P().defaults, { notes: [...notes].map(([id, text]) => ({ id, text })), comments: [...comments.values()], track });
+      return DM.domToModel(getEd(), P().defaults, { notes: [...notes.values()], comments: [...comments.values()], track });
     }
     // Texto visible (sin lo marcado como eliminado) para contar palabras y caracteres.
     function visibleText() {
@@ -72,22 +72,67 @@
       const id = G.uid().slice(0, 12);
       busy = true;
       try { document.execCommand('styleWithCSS', false, true); document.execCommand('fontName', false, 'gfn-' + id); document.execCommand('insertText', false, '\u200B'); } finally { busy = false; }
-      let made = null;
-      for (const el of G.$$('span[style], font[face]', ed)) {
-        const fam = el.tagName === 'FONT' ? el.getAttribute('face') : el.style.fontFamily;
-        if (!fam || !fam.includes('gfn-' + id)) continue;
-        let target = el;
-        if (el.tagName === 'FONT') { target = document.createElement('span'); while (el.firstChild) target.appendChild(el.firstChild); el.replaceWith(target); }
-        else { el.style.removeProperty('font-family'); if (!el.getAttribute('style')) el.removeAttribute('style'); }
-        target.className = 'fn'; target.setAttribute('data-fn', id); target.setAttribute('contenteditable', 'false');
-        made = target;
-      }
+      const made = convertNotes().pop();
       if (!made) { G.toast('No se pudo insertar la nota al pie en este punto.', { kind: 'err' }); return; }
       const r = document.createRange(); r.setStartAfter(made); r.collapse(true);
       const s = getSelection(); s.removeAllRanges(); s.addRange(r);
-      notes.set(id, '');
+      notes.set(id, { id, text: '' });
       ctx.afterEdit();
-      openReview({ note: id });
+      ctx.pages().focusNote(id);
+    }
+    // Convierte los centinelas «gfn-id» en llamadas de nota y las devuelve.
+    function convertNotes() {
+      const out = [];
+      for (const el of G.$$('span[style], font[face]', getEd())) {
+        const m = /gfn-([\w-]+)/.exec((el.tagName === 'FONT' ? el.getAttribute('face') : el.style.fontFamily) || '');
+        if (!m) continue;
+        let target = el;
+        if (el.tagName === 'FONT') { target = document.createElement('span'); while (el.firstChild) target.appendChild(el.firstChild); el.replaceWith(target); }
+        else { el.style.removeProperty('font-family'); if (!el.getAttribute('style')) el.removeAttribute('style'); }
+        target.className = 'fn'; target.setAttribute('data-fn', m[1]); target.setAttribute('contenteditable', 'false');
+        out.push(target);
+      }
+      return out;
+    }
+    // Pega un modelo ya limpio. Las notas pegadas estrenan id, para que copiar un párrafo no comparta su nota.
+    function pasteModel(m) {
+      const ids = new Map();
+      for (const n of m.notes || []) { const id = G.uid().slice(0, 12); ids.set(n.id, id); notes.set(id, Object.assign({}, n, { id })); }
+      const blocks = m.blocks.map((b) => (b.runs ? Object.assign({}, b, { runs: b.runs.filter((r) => r.fn === undefined || ids.has(r.fn)) }) : b));
+      const inline = blocks.length === 1 && blocks[0].t === 'p';
+      const tmp = document.createElement('div');
+      tmp.innerHTML = DM.modelToHtml({ blocks: inline ? [{ t: 'p', runs: blocks[0].runs }] : blocks });
+      for (const f of G.$$('[data-fn]', tmp)) { const sp = document.createElement('span'); sp.style.fontFamily = 'gfn-' + ids.get(f.getAttribute('data-fn')); sp.textContent = '\u200B'; f.replaceWith(sp); }
+      document.execCommand('insertHTML', false, inline ? tmp.firstChild.innerHTML : tmp.innerHTML);
+      convertNotes();
+      ctx.afterEdit();
+    }
+    // Lo seleccionado como modelo, con el formato de los elementos que lo rodean (para copiar sin perder nada).
+    function selectionModel() {
+      const s = getSelection(), ed = getEd();
+      if (!s.rangeCount || s.isCollapsed || !ed.contains(s.anchorNode)) return null;
+      const r = s.getRangeAt(0);
+      let frag = r.cloneContents(), a = elOf(r.commonAncestorContainer);
+      for (; a && a !== ed; a = a.parentElement) { const c = a.cloneNode(false); c.append(frag); frag = c; }
+      const root = document.createElement('div'); root.append(frag);
+      const m = DM.stripComments(DM.applyRevisions(DM.domToModel(root, P().defaults, { notes: [...notes.values()] }), true));
+      return m;
+    }
+    function backToRef(id) {
+      const sup = footnoteRefs().find((e) => e.getAttribute('data-fn') === id);
+      if (!sup) return;
+      if (mode !== 'read') { getEd().focus({ preventScroll: true }); caretAt(sup, true); }
+      sup.scrollIntoView({ block: 'center', behavior: G.anim() ? 'smooth' : 'auto' });
+      sup.classList.add('flash'); setTimeout(() => sup.classList.remove('flash'), 1200);
+    }
+    function removeNote(id) {
+      const sup = footnoteRefs().find((e) => e.getAttribute('data-fn') === id);
+      if (!sup) return;
+      getEd().focus({ preventScroll: true });
+      const r = document.createRange(); r.selectNode(sup);
+      const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      document.execCommand('delete');   // nativo: se puede deshacer
+      ctx.afterEdit(); refresh(true);
     }
     function footnoteRefs() { const ed = getEd(); return ed ? G.$$('.fn[data-fn]', ed) : []; }
 
@@ -284,9 +329,11 @@
       const d = cur && cur.closest('.tc.del');
       if (d) { caretAt(d, true); cur = elOf(getSelection().anchorNode); }       // no se escribe dentro de lo eliminado
       if (cur && cur.closest('.tc.ins')) return;                                // ya se escribe dentro de un tramo insertado
-      const near = adjacent(getSelection().getRangeAt(0), 'ins');
+      const cr = getSelection().getRangeAt(0);
+      let near = adjacent(cr, 'ins'), pid = near && near.getAttribute('data-tc');
+      if (!near && atStart(cr)) { const all = leaves(), pv = all[all.indexOf(blockOf(cr.startContainer)) - 1], pm = pv && getPm(pv); if (ownIns(pm)) pid = pm[1]; }   // sigue la misma inserción en el párrafo nuevo
       busy = true;
-      try { sentinel('ins', near ? near.getAttribute('data-tc') : newId()); } finally { busy = false; }
+      try { sentinel('ins', pid || newId()); } finally { busy = false; }
     }
     // Los Range vivos pueden colapsarse cuando el navegador reorganiza nodos de texto; los desplazamientos
     // de texto, en cambio, no cambian con la estructura. Se usan para volver a construir el rango.
@@ -308,6 +355,73 @@
       r.setStart(sn, so); r.setEnd(en, eo);
       return r;
     }
+    // ---- saltos de párrafo: la marca vive en el párrafo que termina con el salto (data-pm = ins | del).
+    const PM = ['data-pm', 'data-pi', 'data-a', 'data-d'];
+    const leaves = () => G.$$('p,h1,h2,h3,li', getEd()).filter((b) => b.tagName === 'LI' || !b.closest('li'));
+    const getPm = (b) => (b.hasAttribute('data-pm') ? PM.map((k) => b.getAttribute(k) || '') : null);
+    const setPm = (b, v) => PM.forEach((k, i) => (v ? b.setAttribute(k, v[i]) : b.removeAttribute(k)));
+    const ownIns = (v) => !!v && v[0] === 'ins' && v[2] === author();
+    const enters = new WeakMap();   // párrafo -> marcas que tenía antes de cada Enter, para deshacer
+    let before = null;              // párrafos y marcas antes de una edición nativa
+    const snap = () => leaves().map((b) => [b, getPm(b)]);
+    const caretBlock = () => { const s = getSelection(); return s.rangeCount ? blockOf(s.anchorNode) : null; };
+    const atStart = (r) => { const b = blockOf(r.startContainer); if (!b || b === getEd()) return false; const q = document.createRange(); q.setStart(b, 0); q.setEnd(r.startContainer, r.startOffset); return !q.toString().replace(/\u200B/g, ''); };
+    function trackedParagraph() {
+      if (!getSelection().isCollapsed) trackedReplaceSelection('');
+      const s = getSelection(), b = caretBlock();
+      if (!b || b === getEd()) { document.execCommand('insertParagraph'); return; }
+      const d = elOf(s.anchorNode).closest('.tc.del'); if (d) caretAt(d, true);
+      const near = elOf(s.anchorNode).closest('.tc.ins') || adjacent(s.getRangeAt(0), 'ins');
+      const old = getPm(b), n = leaves().length;
+      busy = true;
+      try { document.execCommand('insertParagraph'); } finally { busy = false; }
+      const all = leaves(), nb = caretBlock(), prev = all[all.indexOf(nb) - 1];
+      if (all.length <= n || !prev) return;      // p. ej. Enter en un elemento vacío: solo sale de la lista
+      setPm(nb, old);
+      setPm(prev, ['ins', near && isOwn(near) ? near.getAttribute('data-tc') : newId(), author(), new Date().toISOString()]);
+      enters.set(prev, (enters.get(prev) || []).concat([old]));
+    }
+    // Une un párrafo con el siguiente. nativo = con un comando que se puede deshacer.
+    function joinNext(b, native) {
+      const all = leaves(), n = all[all.indexOf(b) + 1];
+      const pb = n && G.$$('.pagebreak', getEd()).some((x) => b.compareDocumentPosition(x) & 4 && n.compareDocumentPosition(x) & 2);
+      if (!n || pb) { setPm(b, null); return; }
+      const pm = getPm(n);
+      if (native) {
+        const r = document.createRange(); r.setStart(n, 0); r.collapse(true);
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+        document.execCommand('delete');
+        setPm(b.isConnected ? b : n, pm);
+        return;
+      }
+      if (b.lastChild && b.lastChild.nodeName === 'BR') b.lastChild.remove();
+      while (n.firstChild) b.appendChild(n.firstChild);
+      let p = n.parentElement; n.remove();
+      while (p && p !== getEd() && !p.childNodes.length) { const q = p.parentElement; p.remove(); p = q; }
+      setPm(b, pm);
+    }
+    // Marca (o une de verdad, si el salto era de este autor) los saltos que quedan dentro del rango.
+    function deleteBreaks(blocks, id) {
+      let marked = 0;
+      for (const b of blocks.slice().reverse()) {
+        const pm = getPm(b);
+        if (ownIns(pm)) { busy = true; try { joinNext(b, true); } finally { busy = false; } } else if (!pm || pm[0] !== 'del') { setPm(b, ['del', id, author(), new Date().toISOString()]); marked++; }
+      }
+      return marked;
+    }
+    // Tras una edición nativa que parte o une párrafos, cada marca vuelve a su salto.
+    function fixPm(type) {
+      const old = before; before = null;
+      if (!old) return;
+      const all = leaves(), b = caretBlock(), i = all.indexOf(b);
+      if (i < 0) return;
+      if (type === 'historyUndo') { const log = enters.get(b); if (all.length < old.length && log && log.length) setPm(b, log.pop()); return; }
+      if (all.length > old.length) { if (/Paragraph/.test(type) && i > 0 && getPm(b)) setPm(all[i - 1], null); return; }
+      if (all.length === old.length) return;
+      const at = old.findIndex((x) => x[0] === b);
+      let k = at; while (k >= 0 && k + 1 < old.length && !old[k + 1][0].isConnected) k++;
+      if (k > at && at >= 0) setPm(b, old[k][1]);
+    }
     const insideOwnIns = (r) => {
       const a = elOf(r.startContainer).closest('.tc.ins'), b = elOf(r.endContainer).closest('.tc.ins');
       return !!a && a === b && isOwn(a);
@@ -316,9 +430,10 @@
     function markDeleted(range) {
       const ed = getEd(), s = getSelection();
       const so = textOffset(range.startContainer, range.startOffset), eo = textOffset(range.endContainer, range.endOffset);
-      if (eo <= so) return { created: [], removedOwn: false };
+      const touched = leaves().filter((b) => range.intersectsNode(b)), breaks = touched.slice(0, -1);
       const near = adjacent(range, 'del');
       const id = near ? near.getAttribute('data-tc') : newId();
+      if (eo <= so) { const n = deleteBreaks(breaks, id); return { created: [], removedOwn: breaks.length > n, first: breaks[0], last: touched[touched.length - 1] }; }
       const before = new Set(G.$$('.tc.del', ed));
       let removedOwn = false;
       busy = true;
@@ -336,6 +451,7 @@
         }
       } finally { busy = false; }
       convertMarks(); cleanMarks();
+      deleteBreaks(breaks, id);
       return { created: G.$$('.tc.del', ed).filter((el) => !before.has(el)), removedOwn };
     }
     // Reemplazar = escribir lo nuevo justo después de lo seleccionado y marcar lo seleccionado como eliminado
@@ -365,23 +481,27 @@
     }
     function trackedDelete(r, back, cut) {
       if (cut) { try { navigator.clipboard.writeText(r.toString()); } catch (_) { /* noop */ } }
-      const { created, removedOwn } = markDeleted(r);
+      const { created, removedOwn, first, last } = markDeleted(r);
       if (created.length) { caretAt(created[back ? 0 : created.length - 1], !back); ctx.afterEdit(); return; }
       if (removedOwn) { ctx.afterEdit(); return; }
+      if (first) {                                // solo se borró un salto de párrafo: el cursor lo cruza
+        if (back) caretEndOf(first); else { const q = document.createRange(); q.setStart(last, 0); q.collapse(true); const s = getSelection(); s.removeAllRanges(); s.addRange(q); }
+        ctx.afterEdit(); return;
+      }
       const d = elOf(back ? r.startContainer : r.endContainer).closest('.tc.del');
-      if (d) { caretAt(d, !back); return; }       // ya estaba eliminado: solo se salta
-      hint();
+      if (d) caretAt(d, !back);                   // ya estaba eliminado: solo se salta
     }
-    function hint() { if (!hinted) { hinted = true; G.toast('Con el control de cambios activo no se unen párrafos. Desactívalo para hacerlo.', { kind: 'info' }); } }
     function onBeforeInput(e) {
-      if (busy || !track || mode === 'read') return;
       const t = e.inputType || '';
+      before = !busy && /^(insertParagraph|delete|history)/.test(t) ? snap() : null;
+      if (busy || !track || mode === 'read') return;
       const s = getSelection();
       if ((t === 'insertText' || t === 'insertReplacementText') && e.data != null) {
         if (s.rangeCount && !s.isCollapsed) { e.preventDefault(); trackedReplaceSelection(e.data); ctx.afterEdit(); return; }
         prepareInsert();                           // la escritura sigue siendo nativa (y se puede deshacer)
         return;
       }
+      if (t === 'insertParagraph') { e.preventDefault(); before = null; trackedParagraph(); ctx.afterEdit(); return; }
       if (t === 'insertFromDrop' || t === 'deleteByDrag') { e.preventDefault(); G.toast('Con el control de cambios activo no se pueden arrastrar textos.', { kind: 'info' }); return; }
       if (/^delete/.test(t)) {
         if (!s.rangeCount) return;
@@ -392,15 +512,15 @@
           if (tr) { r = document.createRange(); r.setStart(tr.startContainer, tr.startOffset); r.setEnd(tr.endContainer, tr.endOffset); }
         }
         if (!r) return;
-        if (r.collapsed) { e.preventDefault(); hint(); return; }
+        if (r.collapsed) { if (!elOf(r.startContainer).closest('li')) e.preventDefault(); return; }   // al inicio del texto no hay nada que borrar; en una lista, sale de ella
         if (insideOwnIns(r)) return;                                  // borrar lo propio: borrado normal
         const noText = !r.toString().replace(/[\s\u200B]/g, '');
-        if (noText && r.cloneContents().querySelector('.fn')) return;   // quitar una marca de nota al pie
+        if (noText && r.cloneContents().querySelector('.fn,.pagebreak')) return;   // quitar una marca de nota al pie o un salto de página
         e.preventDefault();
         trackedDelete(r, /Backward/.test(t), t === 'deleteByCut');
       }
     }
-    function onInput() { if (!track) return; convertMarks(); cleanMarks(); }
+    function onInput(e) { if (busy) return; fixPm(e.inputType || ''); if (!track) return; convertMarks(); cleanMarks(); }
     // Acentos por teclas muertas / IME: si el texto compuesto quedó sin marcar, se marca al terminar la composición.
     function onCompositionStart() { if (track && !busy && mode !== 'read') prepareInsert(); }
     function onCompositionEnd(e) {
@@ -420,7 +540,7 @@
     }
     function insertTracked(text) {
       const lines = text.replace(/\r\n?/g, '\n').split('\n');
-      lines.forEach((l, i) => { if (i > 0) document.execCommand('insertParagraph'); if (l) trackedReplaceSelection(l); else if (!getSelection().isCollapsed) trackedReplaceSelection(''); });
+      lines.forEach((l, i) => { if (i > 0) trackedParagraph(); if (l) trackedReplaceSelection(l); else if (!getSelection().isCollapsed) trackedReplaceSelection(''); });
     }
     function replaceRange(r, text) {
       const ed = getEd();
@@ -439,23 +559,36 @@
         if (!c) map.set(id, c = { id, type: el.getAttribute('data-tt') === 'del' ? 'del' : 'ins', author: el.getAttribute('data-a') || '', date: el.getAttribute('data-d') || '', els: [], text: '' });
         c.els.push(el); c.text += el.textContent;
       }
-      return [...map.values()];
+      for (const b of leaves()) {
+        const pm = getPm(b);
+        if (!pm) continue;
+        let c = map.get(pm[1]);
+        if (!c) map.set(pm[1], c = { id: pm[1], type: pm[0] === 'del' ? 'del' : 'ins', author: pm[2], date: pm[3], els: [], text: '' });
+        (c.blocks = c.blocks || []).push(b);
+      }
+      const pos = (c) => c.els[0] || c.blocks[0];
+      return [...map.values()].sort((a, b) => (pos(a).compareDocumentPosition(pos(b)) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    }
+    function applyChange(c, accept) {
+      for (const el of c.els) { if ((c.type === 'ins') === accept) unwrap(el); else el.remove(); }
+      for (const b of (c.blocks || []).slice().reverse()) if (b.isConnected) { if ((c.type === 'ins') === accept) setPm(b, null); else joinNext(b); }
+      for (const b of leaves()) if (!b.firstChild) b.appendChild(document.createElement('br'));
     }
     function resolveChange(c, accept) {
-      for (const el of c.els) { if ((c.type === 'ins') === accept) unwrap(el); else el.remove(); }
+      applyChange(c, accept);
       getEd().normalize();
       ctx.afterEdit(); refresh(true);
     }
     function resolveAll(accept) {
       const list = changes();
       if (!list.length) return;
-      for (const c of list) for (const el of c.els) { if ((c.type === 'ins') === accept) unwrap(el); else el.remove(); }
+      for (const c of list.reverse()) applyChange(c, accept);
       getEd().normalize();
       ctx.afterEdit(); refresh(true);
       G.toast(accept ? 'Se aceptaron todos los cambios.' : 'Se rechazaron todos los cambios.', { kind: 'ok' });
     }
     function gotoChange(c) {
-      const el = c.els[0];
+      const el = c.els[0] || c.blocks[0];
       if (!el) return;
       el.scrollIntoView({ block: 'center', behavior: G.anim() ? 'smooth' : 'auto' });
       el.classList.add('flash'); setTimeout(() => el.classList.remove('flash'), 1200);
@@ -516,6 +649,7 @@
       wrap.style.zoom = m === 'read' ? '' : String(ctx.getZoom() / 100);
       applyReadonly();
       scheduleLayout();
+      ctx.pages().now();
       if (m === 'focus') { ctx.focusEd(); onSelection(); }
       if (m === 'read') { scroller.scrollTop = 0; onScroll(); }
       if (!m) { readBar.firstChild.style.width = '0%'; ctx.focusEd(); }
@@ -555,7 +689,8 @@
       }
       if (sideTab === 'outline') highlightOutline();
     }
-    on(scroller, 'scroll', G.debounce(onScroll, 40));
+    let scrollRaf = 0;
+    on(scroller, 'scroll', () => { if (!scrollRaf) scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; onScroll(); }); });
 
     // ====================================================================== paneles laterales
     const side = () => ctx.getSide();
@@ -571,18 +706,6 @@
         onclick: () => { if (sideTab !== id) { sideTab = id; ctx.renderSide(); } },
       }, label, id === 'review' && n ? h('span', { class: 'tab-badge' }, String(n)) : null)));
     }
-    function openReview(o) {
-      sideTab = 'review';
-      if (o && o.note) { activeNote = o.note; }
-      if (o && o.comment) activeCm = o.comment;
-      ctx.setSideOpen(true);
-      ctx.renderSide();
-      requestAnimationFrame(() => {
-        const s = side();
-        if (o && o.note) { const ta = G.$('.rv-note[data-id="' + o.note + '"] textarea', s); if (ta) { ta.focus(); ta.scrollIntoView({ block: 'nearest' }); } }
-      });
-    }
-
     function renderOutline(host) {
       const ed = getEd();
       const heads = ed ? G.$$('h1,h2,h3', ed) : [];
@@ -647,14 +770,11 @@
       // --- notas al pie
       const noteList = h('div', { class: 'rv-list' }, refs.map((sup, i) => {
         const id = sup.getAttribute('data-fn');
-        const ta = h('textarea', { class: 'rv-ta', rows: 2, maxlength: 5000, spellcheck: 'true', lang: 'es', placeholder: 'Texto de la nota al pie…', 'aria-label': 'Nota al pie ' + (i + 1) });
-        ta.value = notes.get(id) || '';
-        ta.addEventListener('input', () => { notes.set(id, ta.value); autosize(ta); touch(); });
-        ta.addEventListener('focus', () => { activeNote = id; });
-        ta.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.stopPropagation(); ctx.focusEd(); } });
-        requestAnimationFrame(() => autosize(ta));
-        return h('div', { class: 'rv-note' + (activeNote === id ? ' on' : ''), 'data-id': id },
-          h('button', { class: 'rv-n', type: 'button', title: 'Ir a la nota en el texto', 'aria-label': 'Ir a la nota ' + (i + 1) + ' en el texto', onclick: () => { sup.scrollIntoView({ block: 'center', behavior: G.anim() ? 'smooth' : 'auto' }); sup.classList.add('flash'); setTimeout(() => sup.classList.remove('flash'), 1200); } }, String(i + 1)), ta);
+        const text = ((notes.get(id) || {}).text || '').trim();
+        return h('div', { class: 'rv-note', 'data-id': id },
+          h('button', { class: 'rv-n', type: 'button', title: 'Ir a la llamada en el texto', 'aria-label': 'Ir a la nota ' + (i + 1) + ' en el texto', onclick: () => backToRef(id) }, String(i + 1)),
+          h('button', { class: 'rv-nt' + (text ? '' : ' dim'), type: 'button', title: 'Editar la nota al pie de su hoja', onclick: () => ctx.pages().focusNote(id) }, text || 'Nota vacía'),
+          h('button', { class: 'ibtn sm', type: 'button', title: 'Eliminar nota', 'aria-label': 'Eliminar la nota ' + (i + 1), disabled: mode === 'read', onclick: () => removeNote(id) }, G.icon('trash', 15)));
       }));
       if (!refs.length) noteList.appendChild(h('div', { class: 'rv-empty sm' }, 'Coloca el cursor y pulsa «Nota al pie» (Ctrl+Alt+F).'));
 
@@ -667,7 +787,7 @@
       // --- cambios
       const chList = h('div', { class: 'rv-list' }, chg.map((c) => h('div', { class: 'tc-item ' + c.type },
         h('button', { class: 'tc-main', type: 'button', onclick: () => gotoChange(c), title: 'Ir al cambio' },
-          h('span', { class: 'tc-kind' }, c.type === 'ins' ? 'Insertado' : 'Eliminado'), h('span', { class: 'tc-text ellip' }, c.text.trim() || '(espacio)'),
+          h('span', { class: 'tc-kind' }, c.type === 'ins' ? 'Insertado' : 'Eliminado'), h('span', { class: 'tc-text ellip' }, c.text.trim() || (c.blocks ? '¶ Salto de párrafo' : '(espacio)')),
           h('span', { class: 'dim tc-by' }, [c.author, when(c.date)].filter(Boolean).join(' · '))),
         h('button', { class: 'ibtn sm', type: 'button', title: 'Aceptar', 'aria-label': 'Aceptar cambio', onclick: () => resolveChange(c, true) }, G.icon('check', 15)),
         h('button', { class: 'ibtn sm', type: 'button', title: 'Rechazar', 'aria-label': 'Rechazar cambio', onclick: () => resolveChange(c, false) }, G.icon('close', 15)))));
@@ -707,7 +827,7 @@
         const sup = e.target.closest && e.target.closest('.fn');
         if (sup) {
           const id = sup.getAttribute('data-fn');
-          if (mode === 'read') showNotePop(sup, id); else openReview({ note: id });
+          if (mode === 'read') showNotePop(sup, id); else ctx.pages().focusNote(id);
           return;
         }
         if (mode === 'read') return;
@@ -718,7 +838,7 @@
     }
     function showNotePop(sup, id) {
       const n = [...footnoteRefs()].indexOf(sup) + 1;
-      G.togglePopover(sup, () => h('div', { class: 'note-pop' }, h('div', { class: 'strong' }, 'Nota ' + n), h('div', { class: 'note-pop-t' }, (notes.get(id) || '').trim() || 'Esta nota está vacía.')), { restoreFocus: false });
+      G.togglePopover(sup, () => h('div', { class: 'note-pop' }, h('div', { class: 'strong' }, 'Nota ' + n), h('div', { class: 'note-pop-t' }, ((notes.get(id) || {}).text || '').trim() || 'Esta nota está vacía.')), { restoreFocus: false });
     }
     function onKey(e) {
       const k = e.key.toLowerCase();
@@ -735,6 +855,7 @@
         { label: 'Modo enfoque', icon: mode === 'focus' ? 'check' : 'focus', onClick: () => setMode('focus') },
         { label: 'Modo lectura', icon: mode === 'read' ? 'check' : 'bookOpen', onClick: () => setMode('read') },
         { separator: true },
+        { label: 'Ver hojas separadas', icon: ctx.paged() ? 'check' : 'doc', disabled: !!mode, onClick: () => G.setConfig({ pageView: !ctx.paged() }).catch((e) => G.toast(e.message, { kind: 'err' })) },
         { label: 'Comentarios en el margen', icon: marginOn ? 'check' : 'comment', onClick: () => { marginOn = !marginOn; layoutMargin(); } },
         { label: showResolved ? 'Ocultar comentarios resueltos' : 'Mostrar comentarios resueltos', icon: 'eye', onClick: () => { showResolved = !showResolved; refresh(true); } },
       ], { align: 'right' });
@@ -745,7 +866,7 @@
     return {
       load, serialize, attach, onKey, onSelection, visibleText, viewMenu, setMode, toggleTrack, insertFootnote, addComment,
       tracking: () => track, mode: () => mode, insertTracked, replaceRange, marginWidth, refresh, tabsEl, renderPanel,
-      sideTab: () => sideTab, setSideTab: (t) => { sideTab = t; }, openReview, scheduleLayout,
+      sideTab: () => sideTab, setSideTab: (t) => { sideTab = t; }, scheduleLayout, notes: () => notes, backToRef, pasteModel, selectionModel,
       destroy() { cleanups.forEach((f) => f()); cancelAnimationFrame(layoutRaf); },
     };
   };
