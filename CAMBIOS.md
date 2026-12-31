@@ -1,3 +1,12 @@
+# Sin publicar — red de seguridad del texto
+
+- **Historial** (sección nueva): versiones automáticas de cada capítulo mientras escribes (como mucho una cada 10 minutos, y siempre que se borre de golpe más del 20 % del texto) y versiones guardadas a mano. Compara con el texto actual y recupera; lo que había también se guarda. Limpieza: todo en 24 horas, una por día durante un mes y luego una por semana. Las guardadas a mano no se borran.
+- **Papelera** de capítulos (en Historial) y de proyectos (al pie de Inicio): 30 días para recuperarlos.
+- **Respaldo automático** (Ajustes): copia `.grafema` de cada proyecto que cambió en la carpeta que elijas, al abrir y cada 30 minutos. Conserva los últimos 7 días con cambios.
+- El historial y la papelera se quedan en el equipo: no viajan dentro del `.grafema`.
+
+---
+
 # Grafema 1.2 — archivo de proyecto `.grafema`
 
 - Nuevo formato **`.grafema`**: un ZIP con `manifest.json`, `project.json`, `bible.json`, `maps/*.json` y `chapters/*.docx`. Contiene el proyecto completo y no guarda rutas del sistema (portable entre Windows y Android).
