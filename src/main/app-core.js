@@ -184,7 +184,7 @@ function createCore(opts) {
     const d = data && typeof data === 'object' ? data : {};
     return Object.assign({
       version: 1,
-      nodes: Array.isArray(d.nodes) ? d.nodes : [], edges: Array.isArray(d.edges) ? d.edges : [],
+      nodes: Array.isArray(d.nodes) ? d.nodes : [], edges: Array.isArray(d.edges) ? d.edges : [], groups: Array.isArray(d.groups) ? d.groups : [],
       view: d.view && typeof d.view === 'object' ? d.view : undefined,
     }, extra);
   };
