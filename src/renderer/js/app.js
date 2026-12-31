@@ -142,13 +142,6 @@
     syncCrumb();
     await G.go(view || 'editor');
   };
-  // Muestra el resultado de importar un .grafema y abre el proyecto importado.
-  G.afterImport = async function afterImport(r) {
-    if (!r || !r.ok) { G.toast((r && r.message) || 'No se pudo importar el proyecto.', { kind: 'err' }); return; }
-    if (!G.state.config || !G.state.config.author) return;
-    G.toast('Proyecto «' + r.project.name + '» importado.' + (r.warnings && r.warnings.length ? ' ' + r.warnings[0] : ''), { kind: r.warnings && r.warnings.length ? 'warn' : 'ok', ms: 5000 });
-    await G.openProject(r.project.id, 'editor');
-  };
   G.closeProject = async function closeProject() { G.state.project = null; syncCrumb(); await G.go('home'); };
   G.updateProject = async function updateProject(patch) {
     const r = await G.call('project:update', { id: G.state.project.id, patch });

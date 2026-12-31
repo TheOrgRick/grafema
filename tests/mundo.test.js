@@ -62,7 +62,7 @@ test('mundo: se guarda por partes, valida y viaja dentro del .grafema', async ()
   assert.ok((await call('extra:write', { projectId, part: 'family', data: family })).ok); assert.ok((await call('extra:write', { projectId, part: 'timeline', data: timeline })).ok);
   assert.strictEqual((await call('extra:write', { projectId, part: '../project', data: {} })).ok, false); assert.strictEqual((await call('extra:read', { projectId, part: 'project' })).ok, false); assert.strictEqual((await call('extra:write', { projectId, part: 'atlas', data: [] })).ok, false);
   state.save = path.join(tmp(), 'm.grafema'); assert.ok((await call('project:exportFile', { projectId })).ok);
-  state.open = [state.save]; const r = await call('project:importFile'); assert.ok(r.ok, JSON.stringify(r));
+  state.open = [state.save]; const dup = await call('project:importFile'), r = await call('project:importCopy', { token: dup.token }); assert.ok(r.ok, JSON.stringify(r));
   assert.deepStrictEqual((await call('extra:read', { projectId: r.project.id, part: 'family' })).data, family); assert.deepStrictEqual((await call('extra:read', { projectId: r.project.id, part: 'timeline' })).data, timeline);
 });
 

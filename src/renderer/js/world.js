@@ -142,8 +142,8 @@
       let drag = null;
       canvas.addEventListener('pointerdown', (e) => {
         const el = e.target.closest('.wd-pin'); if (placing && !el) { e.preventDefault(); put(e); return; }
-        if (!el) { if (!e.target.closest('button')) { sel = null; draw(); canvas.focus(); } return; }
-        const n = cur().pins.find((x) => x.id === el.dataset.id), [x, y] = pz.toWorld(e.clientX, e.clientY); sel = n.id; draw();
+        if (!el) { if (!e.target.closest('button')) { if (sel) choosePin(null); canvas.focus(); } return; }
+        const n = cur().pins.find((x) => x.id === el.dataset.id), [x, y] = pz.toWorld(e.clientX, e.clientY); choosePin(n.id);
         drag = { n, sx: x, sy: y, x: n.x, y: n.y, moved: false }; canvas.setPointerCapture(e.pointerId);
       });
       canvas.addEventListener('pointermove', (e) => {
@@ -155,6 +155,7 @@
       canvas.addEventListener('dblclick', (e) => { const el = e.target.closest('.wd-pin'); if (!el) return put(e); const n = cur().pins.find((x) => x.id === el.dataset.id); if (n.mapId && d.maps.some((m) => m.id === n.mapId)) goMap(n.mapId); });
       canvas.addEventListener('keydown', (e) => { if (e.key === 'Escape') setPlacing(false); else if (e.key === 'Delete' && pin()) removePin(); else if (e.key === 'Enter' && e.target.dataset.id) { sel = e.target.dataset.id; draw(); } });
       const removePin = () => undoable(p, 'Se quitó el marcador.', () => { const m = cur(); m.pins = m.pins.filter((x) => x.id !== sel); sel = null; }, draw);
+      const choosePin = (id) => { sel = id; drawPins(); drawInsp(); }; // sin rehacer la imagen: si se cambia bajo el puntero se pierde el doble clic
       function drawPins() {
         G.$$('.wd-pin', world).forEach((x) => x.remove()); const m = cur(); if (!m) return;
         for (const n of m.pins) {
@@ -273,7 +274,7 @@
         const person = (x) => h('button', { class: 'link-btn ellip', type: 'button', onclick: () => { sel = x; draw(); } }, nameOf(x));
         insp.append(sec(h('h2', { class: 'strong' }, nameOf(id)), h('button', { class: 'btn sm', type: 'button', disabled: !profById(id), onclick: () => G.go('bible', { select: id }) }, G.icon('book', 14), 'Abrir perfil')),
           sec(h('div', { class: 'lbl' }, 'Padres'), up ? [up.a, up.b].filter(Boolean).map(person) : null, !up || !up.b ? pickBtn('Padre o madre', (x) => W.addParent(f, id, x, G.uid)) : null),
-          pairs.map((c) => { const o = W.partnerIn(c, id); return sec(h('div', { class: 'lbl' }, o ? 'Con ' + nameOf(o) : 'Hijos'), o ? person(o) : null, c.kids.map((k) => h('div', { class: 'wd-kid' }, person(k))), pickBtn('Hijo o hija', (x) => W.addChild(f, id, c.id, x, G.uid)), o ? G.switch({ checked: c.ended, label: 'Separados', onChange: (v) => { c.ended = v; p.saver.touch(); draw(); } }).el : null); }),
+          ...pairs.map((c) => { const o = W.partnerIn(c, id); return sec(h('div', { class: 'lbl' }, o ? 'Con ' + nameOf(o) : 'Hijos'), o ? person(o) : null, c.kids.map((k) => h('div', { class: 'wd-kid' }, person(k))), pickBtn('Hijo o hija', (x) => W.addChild(f, id, c.id, x, G.uid)), o ? G.switch({ checked: c.ended, label: 'Separados', onChange: (v) => { c.ended = v; p.saver.touch(); draw(); } }).el : null); }),
           sec(pickBtn('Pareja', (x) => W.addPartner(f, id, x, G.uid)), pairs.some((c) => !c.b) ? null : pickBtn(pairs.length ? 'Hijo o hija con otra persona' : 'Hijo o hija', (x) => W.addChild(f, id, null, x, G.uid))),
           sec(h('button', { class: 'btn sm danger', type: 'button', onclick: () => undoable(p, `Se quitó a ${nameOf(id)} del árbol.`, () => { W.removePerson(f, id); sel = null; }, () => { draw(); fit(); }) }, G.icon('trash', 14), 'Quitar del árbol'), h('p', { class: 'hint' }, 'Su perfil se queda en la biblia.')));
       }

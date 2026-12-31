@@ -39,8 +39,8 @@ COMO FUNCIONA
   * La interfaz es la misma de Windows, con una barra de navegacion inferior y botones grandes (css/android.css).
   * El nucleo de Grafema corre dentro de la app con nodejs-mobile (carpeta www/nodejs). Los proyectos se guardan
     SOLO dentro del telefono; nada se sube a la nube.
-  * Importar: boton "Importar proyecto" -> eliges un .grafema (de Descargas, Drive, WhatsApp...).
-  * Exportar: menu (...) del proyecto -> "Exportar proyecto (.grafema)" -> se abre "Compartir" de Android para
+  * Importar: boton "Abrir archivo .grafema" -> eliges un .grafema (de Descargas, Drive, WhatsApp...).
+  * Exportar: menu (...) del proyecto -> "Guardar copia (.grafema)" -> se abre "Compartir" de Android para
     guardarlo en Descargas, Drive, correo, etc.
   * El mismo .grafema abre en Windows y en Android.
 
