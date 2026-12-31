@@ -2,13 +2,16 @@
  *
  * Modelo:
  *   { defaults:{font,size,lh}, blocks:[ Block ] }
- *   Block = { t:'p'|'h1'|'h2'|'h3'|'li'|'pb', align?, lh?, fi?, list?:{ordered,level}, runs:[Run] }
+ *   Block = { t:'p'|'h1'|'h2'|'h3'|'li'|'pb', align?, lh?, fi?, il?, ir?, sb?, sa?, list?:{ordered,level}, pm?, runs:[Run] }
  *   Run   = { text, b,i,u,s,sup,sub, font, size(pt), color('#RRGGBB'), bg('#RRGGBB'),
  *             cm?:[idComentario], tc?:{ t:'ins'|'del', id, a(autor), d(fecha ISO) } }
  *         | { br:true } | { fn:idNota }   (referencia de nota al pie)
- *   Extras del modelo: notes:[{id,text}], comments:[{id,author,date,text,resolved}], track:true
+ *   pm = cambio marcado en la marca de párrafo (el salto con el bloque siguiente): misma forma que tc.
+ *   Extras del modelo: notes:[{id,text,runs?}] (runs solo si la nota lleva formato), comments:[{id,author,date,text,resolved}], track:true
  *   (control de cambios activo). Solo se guardan los que están referenciados en el texto.
- *   Medidas: fi en twips (1/20 pt), size en puntos.
+ *   Medidas en twips (1/20 pt): fi sangría de primera línea (negativa = francesa; 0 = sin la del documento),
+ *   il/ir sangría izquierda/derecha, sb/sa espacio antes/después. size en puntos.
+ *   defaults: { font, size, lh, sa: espacio entre párrafos (pt), fi: sangría de primera línea (twips) }
  */
 (function (root, factory) {
   if (typeof module === 'object' && module.exports) module.exports = factory();
@@ -28,7 +31,7 @@
     { id: 'moderado', name: 'Moderado (2.54 / 1.91 cm)', m: { top: 1440, right: 1080, bottom: 1440, left: 1080 } },
     { id: 'ancho', name: 'Ancho (2.54 / 5.08 cm)', m: { top: 1440, right: 2880, bottom: 1440, left: 2880 } },
   ];
-  const DEFAULT_DEFAULTS = { font: 'Times New Roman', size: 12, lh: 1.5 };
+  const DEFAULT_DEFAULTS = { font: 'Times New Roman', size: 12, lh: 1.5, sa: 6, fi: 0 };
   const BLOCK_TYPES = ['p', 'h1', 'h2', 'h3', 'li'];
   const ALIGNS = ['left', 'center', 'right', 'justify'];
 
@@ -53,7 +56,35 @@
     // Evita márgenes que dejen la página sin espacio de escritura.
     if (margins.left + margins.right > ps.w - 2000) { margins.left = d.margins.left; margins.right = d.margins.right; }
     if (margins.top + margins.bottom > ps.h - 2000) { margins.top = d.margins.top; margins.bottom = d.margins.bottom; }
-    return { size, margins };
+    const out = { size, margins };
+    if (p.header || p.footer || p.first !== undefined) Object.assign(out, pageHf(p));
+    return out;
+  }
+  // Encabezado y pie: { on, l, c, r } con campos {pagina} {paginas} {titulo} {autor} {capitulo}.
+  // first: la primera hoja de cada capítulo va sin encabezado.
+  function pageHf(p) {
+    p = p || {};
+    const zone = (v, d) => {
+      const o = { on: v && typeof v.on === 'boolean' ? v.on : d.on };
+      for (const k of ['l', 'c', 'r']) o[k] = v && typeof v[k] === 'string' ? v[k].replace(/[\u0000-\u001F]/g, ' ').slice(0, 120) : d[k];
+      return o;
+    };
+    return {
+      header: zone(p.header, { on: false, l: '{autor}', c: '', r: '{titulo}' }),
+      footer: zone(p.footer, { on: true, l: '', c: '{pagina}', r: '' }),
+      first: p.first !== false,
+    };
+  }
+  // Medidas de la hoja en px enteros (96 por pulgada), iguales en pantalla y en el PDF.
+  function pageGeometry(p, hf) {
+    const pg = sanitizePage(p), ps = PAGE_SIZES[pg.size];
+    hf = hf || pageHf(p);
+    const px = (tw) => Math.round(tw / 15);
+    const w = px(ps.w), h = px(ps.h);
+    // Con encabezado o pie hace falta un margen mínimo para que no toquen el texto.
+    const mt = Math.max(px(pg.margins.top), hf.header.on ? 58 : 0), mb = Math.max(px(pg.margins.bottom), hf.footer.on ? 58 : 0);
+    const ml = px(pg.margins.left), mr = px(pg.margins.right);
+    return { w, h, mt, mr, mb, ml, cw: w - ml - mr, ch: h - mt - mb, gap: 0, hy: Math.round(Math.min(47, mt / 2 - 8)), fy: Math.round(Math.min(61, mb / 2 + 8)) };
   }
 
   // ---------- utilidades de texto ----------
@@ -73,6 +104,8 @@
       if (f) o.font = f;
       if (isNum(d.size)) o.size = clamp(Math.round(d.size * 2) / 2, 6, 72);
       if (isNum(d.lh)) o.lh = clamp(round2(d.lh), 0.8, 4);
+      if (isNum(d.sa)) o.sa = clamp(Math.round(d.sa * 2) / 2, 0, 72);
+      if (isNum(d.fi)) o.fi = clamp(Math.round(d.fi), 0, 2880);
     }
     return o;
   }
@@ -100,6 +133,38 @@
     return !x || (x.t === y.t && x.id === y.id);
   }
 
+  function cleanRun(r) {
+    if (!r || typeof r !== 'object') return null;
+    if (r.br) return { br: true };
+    if (r.fn !== undefined) { const fid = safeId(r.fn); return fid ? { fn: fid } : null; }
+    if (typeof r.text !== 'string' || r.text === '') return null;
+    const nr = { text: r.text };
+    if (r.b) nr.b = true;
+    if (r.i) nr.i = true;
+    if (r.u) nr.u = true;
+    if (r.s) nr.s = true;
+    if (r.sup) nr.sup = true;
+    else if (r.sub) nr.sub = true;
+    const f = safeFont(r.font); if (f) nr.font = f;
+    if (isNum(r.size) && r.size >= 1 && r.size <= 400) nr.size = Math.round(r.size * 2) / 2;
+    const c = safeColor(r.color); if (c) nr.color = c;
+    const bg = safeColor(r.bg); if (bg) nr.bg = bg;
+    if (Array.isArray(r.cm)) { const ids = [...new Set(r.cm.map(safeId).filter(Boolean))].slice(0, 20); if (ids.length) nr.cm = ids; }
+    const tc = sanitizeTc(r.tc); if (tc) nr.tc = tc;
+    return nr;
+  }
+  // Nota al pie: { id, text, runs? }. «text» es siempre el texto plano; «runs» existe solo si hay negrita, cursiva, etc.
+  function cleanNote(n) {
+    const id = n && safeId(n.id);
+    if (!id) return null;
+    const runs = (Array.isArray(n.runs) ? n.runs : []).map(cleanRun).filter((r) => r && r.fn === undefined);
+    for (const r of runs) { delete r.cm; delete r.tc; }
+    if (!runs.some((r) => Object.keys(r).some((k) => k !== 'text' && k !== 'br'))) return { id, text: clipStr(runs.length ? runsText(runs) : n.text, 5000) };
+    return { id, text: clipStr(runsText(runs), 5000), runs };
+  }
+  const runsText = (runs) => runs.map((r) => (r.br ? '\n' : r.text || '')).join('');
+  const noteRuns = (n) => (n && n.runs) || String((n && n.text) || '').split('\n').flatMap((t, i) => (i ? [{ br: true }] : []).concat(t ? [{ text: t }] : []));
+
   function sanitizeModel(m) {
     const out = { defaults: sanitizeDefaults(m && m.defaults), blocks: [] };
     const src = m && Array.isArray(m.blocks) ? m.blocks : [];
@@ -110,34 +175,21 @@
       const nb = { t: b.t, runs: [] };
       if (ALIGNS.includes(b.align) && b.align !== 'left') nb.align = b.align;
       if (isNum(b.lh) && b.lh >= 0.5 && b.lh <= 5) nb.lh = round2(b.lh);
-      if (isNum(b.fi) && b.fi > 0 && b.fi < 20000) nb.fi = Math.round(b.fi);
+      if (isNum(b.fi) && Math.abs(b.fi) < 20000 && (b.fi || (out.defaults.fi && b.t === 'p'))) nb.fi = Math.round(b.fi);
+      if (b.t !== 'li') for (const k of ['il', 'ir']) if (isNum(b[k]) && b[k] > 0 && b[k] < 12000) nb[k] = Math.round(b[k]);
+      for (const k of ['sb', 'sa']) if (isNum(b[k]) && b[k] >= 0 && b[k] <= 2000) nb[k] = Math.round(b[k]);
+      const pm = sanitizeTc(b.pm); if (pm) nb.pm = pm;
       if (b.t === 'li') nb.list = { ordered: !!(b.list && b.list.ordered), level: clamp(Math.round((b.list && b.list.level) || 0), 0, 8) };
       for (const r of Array.isArray(b.runs) ? b.runs : []) {
-        if (!r || typeof r !== 'object') continue;
-        if (r.br) { nb.runs.push({ br: true }); continue; }
-        if (r.fn !== undefined) { const fid = safeId(r.fn); if (fid) nb.runs.push({ fn: fid }); continue; }
-        if (typeof r.text !== 'string' || r.text === '') continue;
-        const nr = { text: r.text };
-        if (r.b) nr.b = true;
-        if (r.i) nr.i = true;
-        if (r.u) nr.u = true;
-        if (r.s) nr.s = true;
-        if (r.sup) nr.sup = true;
-        else if (r.sub) nr.sub = true;
-        const f = safeFont(r.font); if (f) nr.font = f;
-        if (isNum(r.size) && r.size >= 1 && r.size <= 400) nr.size = Math.round(r.size * 2) / 2;
-        const c = safeColor(r.color); if (c) nr.color = c;
-        const bg = safeColor(r.bg); if (bg) nr.bg = bg;
-        if (Array.isArray(r.cm)) { const ids = [...new Set(r.cm.map(safeId).filter(Boolean))].slice(0, 20); if (ids.length) nr.cm = ids; }
-        const tc = sanitizeTc(r.tc); if (tc) nr.tc = tc;
-        nb.runs.push(nr);
+        const nr = cleanRun(r);
+        if (nr) nb.runs.push(nr);
       }
       out.blocks.push(nb);
     }
     if (!out.blocks.length) out.blocks.push({ t: 'p', runs: [] });
     // Notas y comentarios: solo los que el texto referencia (si se borra la marca, desaparece su contenido).
     const noteSrc = new Map();
-    for (const n of Array.isArray(m && m.notes) ? m.notes : []) { const id = n && safeId(n.id); if (id && !noteSrc.has(id)) noteSrc.set(id, clipStr(n.text, 5000)); }
+    for (const n of Array.isArray(m && m.notes) ? m.notes : []) { const c = cleanNote(n); if (c && !noteSrc.has(c.id)) noteSrc.set(c.id, c); }
     const comSrc = new Map();
     for (const c of Array.isArray(m && m.comments) ? m.comments : []) {
       const id = c && safeId(c.id);
@@ -148,7 +200,7 @@
       if (r.fn !== undefined) { if (!fnIds.includes(r.fn)) fnIds.push(r.fn); continue; }
       if (r.cm) { r.cm = r.cm.filter((id) => comSrc.has(id)); if (!r.cm.length) delete r.cm; else for (const id of r.cm) if (!cmIds.includes(id)) cmIds.push(id); }
     }
-    if (fnIds.length) out.notes = fnIds.map((id) => ({ id, text: noteSrc.get(id) || '' }));
+    if (fnIds.length) out.notes = fnIds.map((id) => noteSrc.get(id) || { id, text: '' });
     if (cmIds.length) out.comments = cmIds.map((id) => comSrc.get(id));
     if (m && m.track) out.track = true;
     return out;
@@ -157,11 +209,24 @@
   // Aplica o descarta los cambios marcados: accept=true deja el texto final; false vuelve al original.
   function applyRevisions(model, accept) {
     const out = Object.assign({}, model, {
-      blocks: model.blocks.map((b) => (b.t === 'pb' ? b : Object.assign({}, b, {
+      blocks: joinParagraphs(model.blocks, accept).map((b) => (b.t === 'pb' ? b : Object.assign({}, b, {
         runs: (b.runs || []).filter((r) => !(r.tc && (accept ? r.tc.t === 'del' : r.tc.t === 'ins'))).map((r) => { if (!r.tc) return r; const c = Object.assign({}, r); delete c.tc; return c; }),
       }))),
     });
     delete out.track;
+    return out;
+  }
+  // Une los párrafos cuya marca se eliminó (o cuya inserción se rechaza) y quita las marcas ya resueltas.
+  function joinParagraphs(blocks, accept) {
+    const out = [];
+    let open = null;
+    for (const b of blocks) {
+      let cur = b;
+      if (open && b.t !== 'pb') { open.runs = open.runs.concat(b.runs || []); cur = open; } else if (b.pm) { cur = Object.assign({}, b, { runs: (b.runs || []).slice() }); out.push(cur); } else out.push(b);
+      const pm = b.pm;
+      if (cur !== b) delete cur.pm;
+      open = pm && pm.t === (accept ? 'del' : 'ins') ? cur : null;
+    }
     return out;
   }
   function stripComments(model) {
@@ -182,7 +247,7 @@
           if (c.tc) c.tc = Object.assign({}, c.tc, { id: pf(c.tc.id) });
           return c;
         }),
-      }))),
+      }, b.pm ? { pm: Object.assign({}, b.pm, { id: pf(b.pm.id) }) } : null))),
     });
     if (model.notes) out.notes = model.notes.map((n) => Object.assign({}, n, { id: pf(n.id) }));
     if (model.comments) out.comments = model.comments.map((c) => Object.assign({}, c, { id: pf(c.id) }));
@@ -215,7 +280,7 @@
   function runHtml(r, ctx) {
     if (r.br) return '<br>';
     if (r.fn !== undefined) {
-      if (ctx && ctx.print) { const n = ++ctx.count; ctx.list.push({ n, text: ctx.notes.get(r.fn) || '' }); return '<sup class="fnref">' + n + '</sup>'; }
+      if (ctx && ctx.print) { const n = ++ctx.count; const id = 'n' + ctx.pre + n; ctx.list.push({ n, id, note: ctx.notes.get(r.fn) }); return '<sup class="fnref" data-fn="' + id + '">' + n + '</sup>'; }
       return '<span class="fn" data-fn="' + esc(r.fn) + '" contenteditable="false">\u200B</span>';   // el número lo dibuja el CSS
     }
     if (ctx && ctx.print && r.tc && r.tc.t === 'del' && ctx.revisions !== 'markup') return '';
@@ -254,13 +319,17 @@
     const st = [];
     if (b.align && b.align !== 'left') st.push('text-align:' + b.align);
     if (isNum(b.lh)) st.push('line-height:' + b.lh);
-    if (isNum(b.fi) && b.fi > 0) st.push('text-indent:' + round2(b.fi / 20) + 'pt');
+    const pt = (prop, v) => { if (isNum(v)) st.push(prop + ':' + round2(v / 20) + 'pt'); };
+    pt('text-indent', b.fi); pt('margin-left', b.il); pt('margin-right', b.ir); pt('margin-top', b.sb); pt('margin-bottom', b.sa);
     return st.length ? ' style="' + st.join(';') + '"' : '';
   }
 
-  // opt = { print:true, revisions } para exportar; sin opciones genera el HTML editable.
+  const pmAttrs = (pm) => (pm ? ` data-pm="${pm.t}" data-pi="${esc(pm.id)}" data-a="${esc(pm.a || '')}" data-d="${esc(pm.d || '')}"` : '');
+  const noteHtml = (n) => noteRuns(n).map((r) => runHtml(r)).join('');
+
+  // opt = { print:true, revisions, pre: prefijo de los ids de nota } para exportar; sin opciones genera el HTML editable.
   function modelToHtml(model, opt) {
-    const ctx = opt && opt.print ? { print: true, revisions: opt.revisions === 'markup' ? 'markup' : 'final', count: 0, list: [], notes: new Map((model.notes || []).map((n) => [n.id, n.text])) } : null;
+    const ctx = opt && opt.print ? { print: true, revisions: opt.revisions === 'markup' ? 'markup' : 'final', count: 0, list: [], pre: opt.pre || '', notes: new Map((model.notes || []).map((n) => [n.id, n])) } : null;
     if (opt && opt.print) opt.result = ctx;
     let out = '';
     const stack = [];
@@ -279,13 +348,13 @@
           stack.push(tag);
           if (stack.length < level + 1) out += '<li style="list-style:none">';
         }
-        out += '<li' + blockStyle(b) + '>' + innerHtml(b, ctx);
+        out += '<li' + blockStyle(b) + (ctx ? '' : pmAttrs(b.pm)) + '>' + innerHtml(b, ctx);
         continue;
       }
       closeTo(0);
       if (b.t === 'pb') { out += '<div class="pagebreak" contenteditable="false"></div>'; continue; }
       const tag = b.t === 'h1' || b.t === 'h2' || b.t === 'h3' ? b.t : 'p';
-      out += '<' + tag + blockStyle(b) + '>' + innerHtml(b, ctx) + '</' + tag + '>';
+      out += '<' + tag + blockStyle(b) + (ctx ? '' : pmAttrs(b.pm)) + '>' + innerHtml(b, ctx) + '</' + tag + '>';
     }
     closeTo(0);
     return out;
@@ -420,16 +489,16 @@
       if (/^[\d.]+$/.test(lh) && parseFloat(lh) > 0 && parseFloat(lh) < 10) p.lh = round2(parseFloat(lh));
       else if (lh === 'normal') delete p.lh;
     }
-    if (st.textIndent) {
-      const tw = cssToTwips(st.textIndent);
-      if (tw && tw > 0) p.fi = tw; else delete p.fi;
-    }
+    const len = (k, css, neg) => { if (!css) return; const tw = cssToTwips(css); if (tw !== null && (neg || tw >= 0)) p[k] = tw; else delete p[k]; };
+    len('fi', st.textIndent, true); len('il', st.marginLeft); len('ir', st.marginRight); len('sb', st.marginTop); len('sa', st.marginBottom);
+    delete p.pm;
+    if (el.hasAttribute && el.hasAttribute('data-pm')) p.pm = { t: el.getAttribute('data-pm'), id: el.getAttribute('data-pi'), a: el.getAttribute('data-a') || '', d: el.getAttribute('data-d') || '' };
     return p;
   }
   function withProps(block, props) {
     if (props.align) block.align = props.align;
     if (props.lh) block.lh = props.lh;
-    if (props.fi) block.fi = props.fi;
+    for (const k of ['fi', 'il', 'ir', 'sb', 'sa', 'pm']) if (props[k] !== undefined) block[k] = props[k];
     return block;
   }
 
@@ -501,6 +570,91 @@
     return sanitizeModel({ defaults, blocks, notes: extra && extra.notes, comments: extra && extra.comments, track: extra && extra.track });
   }
 
+  // HTML copiado de Word, LibreOffice, Google Docs o una web → modelo. Conserva la estructura y el énfasis (títulos, listas,
+  // alineación, sangrías, negrita, cursiva…, notas al pie); fuente, tamaño y color se adaptan al manuscrito.
+  function htmlToModel(html, defaults) {
+    const doc = new DOMParser().parseFromString(String(html), 'text/html'), body = doc.body;
+    const all = (sel) => Array.from(body.querySelectorAll(sel));
+    const css = (e) => e.getAttribute('style') || '';
+    all('style,script,title,meta,link').forEach((e) => e.remove());
+    // Google Docs envuelve los párrafos en un <b>: un elemento de línea con bloques dentro solo estorba.
+    all('b,i,span,a,font').forEach((e) => { if (e.querySelector('p,h1,h2,h3,h4,h5,h6,ul,ol,div,table')) e.replaceWith(...e.childNodes); });
+    // Espacios: en HTML los saltos y espacios seguidos valen uno, salvo donde la página los conserva.
+    const w = doc.createTreeWalker(body, NodeFilter.SHOW_TEXT);
+    const texts = []; let t;
+    while ((t = w.nextNode())) texts.push(t);
+    for (const n of texts) {
+      const pre = n.parentElement.closest('pre,[style*="white-space"]');
+      if (!pre || !(pre.tagName === 'PRE' || /white-space:\s*(pre|break-spaces)/i.test(css(pre)))) { n.nodeValue = n.nodeValue.replace(/[ \t\r\n]+/g, ' '); continue; }
+      const parts = n.nodeValue.split(/\r?\n/);
+      if (parts.length > 1) n.replaceWith(...parts.flatMap((x, i) => (i ? [doc.createElement('br'), x] : [x])));
+    }
+    all('[style*="mso-tab-count"]').forEach((e) => { e.textContent = '\t'; });
+    // Notas al pie y finales de Word y LibreOffice.
+    const notes = [], stamp = Date.now().toString(36);
+    all('a[href]').forEach((a) => {
+      const m = /#(?:_(ftn|edn)(\d+)|sdfootnote(\d+)sym|sdendnote(\d+)sym)$/.exec(a.getAttribute('href'));
+      if (!m) return;
+      const src = doc.getElementById(m[1] ? m[1] + m[2] : m[3] ? 'sdfootnote' + m[3] : 'sdendnote' + m[4]);
+      const ref = doc.createElement('span'), id = 'p' + stamp + notes.length;
+      if (src) {
+        src.querySelectorAll('a[href*="ref"],a[href$="anc"]').forEach((x) => x.remove());
+        const runs = [];
+        for (const c of src.childNodes) inlineNode(c, {}, runs);
+        notes.push({ id, runs: plainRuns(runs) });
+        ref.setAttribute('data-fn', id);
+      }
+      (a.closest('sup') || a).replaceWith(ref);
+    });
+    all('[style*="footnote-list"],[style*="endnote-list"],div[id^="sdfootnote"],div[id^="sdendnote"]').forEach((e) => e.remove());
+    // Listas de Word: son párrafos con «mso-list» y la viñeta escrita como texto.
+    all('p[style*="mso-list"]').forEach((p) => {
+      const m = /mso-list:[^;]*level(\d)/i.exec(css(p)), mark = p.querySelector('[style*="mso-list:Ignore" i],[style*="mso-list: Ignore" i]');
+      if (!m || !mark) return;
+      const tag = /[0-9a-z]+[.)]/i.test(mark.textContent) ? 'ol' : 'ul';
+      mark.remove();
+      const li = doc.createElement('li'); li.append(...p.childNodes);
+      let e = li;
+      for (let i = 0; i < Number(m[1]); i++) { const l = doc.createElement(tag); l.append(e); e = l; }
+      p.replaceWith(e);
+    });
+    const model = domToModel(body, defaults, { notes });
+    for (const b of model.blocks) {
+      for (const k of ['lh', 'sb', 'sa', 'ir', 'pm']) delete b[k];
+      if (!b.fi || b.t === 'li') delete b.fi;
+      if (b.t === 'li' || !b.il) delete b.il;
+      if (b.runs) b.runs = plainRuns(b.runs, /^h/.test(b.t));
+    }
+    while (model.blocks.length > 1 && model.blocks[0].runs && !model.blocks[0].runs.length) model.blocks.shift();
+    while (model.blocks.length > 1 && model.blocks[model.blocks.length - 1].runs && !model.blocks[model.blocks.length - 1].runs.length) model.blocks.pop();
+    return model;
+  }
+  // Runs sin fuente, tamaño ni color, y sin espacios sobrantes en los bordes.
+  function plainRuns(runs, heading) {
+    const out = [];
+    for (const r of runs) {
+      if (r.text === undefined) { out.push(r); continue; }
+      const c = { text: r.text }, last = out[out.length - 1];
+      for (const k of ['b', 'i', 'u', 's', 'sup', 'sub']) if (r[k] && !(heading && k === 'b')) c[k] = true;
+      if (!last || last.br || / $/.test(last.text || '')) c.text = c.text.replace(/^ +/, '');
+      if (c.text) out.push(c);
+    }
+    while (out.length) {
+      const l = out[out.length - 1];
+      if (l.text !== undefined) l.text = l.text.replace(/ +$/, '');
+      if (l.br || l.text === '') out.pop(); else break;
+    }
+    return out;
+  }
+
+  // Texto con formato de una nota al pie editable → runs.
+  function domToRuns(el) {
+    const runs = [];
+    for (const c of el.childNodes) inlineNode(c, {}, runs);
+    trimTrailingBr(runs);
+    return runs;
+  }
+
   // Reajusta un modelo importado a otros valores base sin cambiar su aspecto.
   function rebase(model, target) {
     const from = sanitizeDefaults(model.defaults);
@@ -510,6 +664,11 @@
       if (b.t === 'p' || b.t === 'li') {
         if (!isNum(b.lh) && Math.abs(from.lh - to.lh) > 0.001) b.lh = from.lh;
         else if (isNum(b.lh) && Math.abs(b.lh - to.lh) < 0.001) delete b.lh;
+      }
+      if (b.t === 'p') {
+        const eq = (k, a, z) => { if (b[k] === undefined && a !== z) b[k] = a; else if (b[k] === z) delete b[k]; };
+        eq('sa', Math.round(from.sa * 20), Math.round(to.sa * 20));
+        if (b.align !== 'center' && b.align !== 'right') eq('fi', from.fi, to.fi);
       }
       for (const r of b.runs) {
         if (r.br || r.fn !== undefined) continue;
@@ -523,8 +682,8 @@
 
   return {
     PAGE_SIZES, MARGIN_PRESETS, DEFAULT_DEFAULTS,
-    defaultPage, sanitizePage, sanitizeDefaults, sanitizeModel, emptyModel,
-    modelToHtml, domToModel, rebase,
+    defaultPage, sanitizePage, pageHf, pageGeometry, domToRuns, noteRuns, noteHtml, cleanNote, sanitizeDefaults, sanitizeModel, emptyModel,
+    modelToHtml, domToModel, htmlToModel, rebase,
     plainText, countWords, countWordsInText, blockText,
     applyRevisions, stripComments, prefixIds, safeId, validDate,
     esc, safeFont, safeColor,

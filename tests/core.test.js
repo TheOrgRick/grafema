@@ -224,11 +224,11 @@ test('vista previa de exportación: portada, títulos y selección de capítulos
   const c2 = await t.call('chapter:create', { projectId: project.id, title: 'Dos' });
   await t.call('chapter:write', { projectId: project.id, chapterId: c2.chapter.id, model: doc('segundo') });
   const all = await t.call('export:preview', { projectId: project.id });
-  assert.ok(all.body.includes('class="gx-cover"') && all.body.includes('Mi &lt;libro&gt;'));
+  assert.ok(all.body.includes('class="gx-flow gx-cover"') && all.body.includes('Mi &lt;libro&gt;'));
   assert.strictEqual(all.chapters.length, 2);
   const one = await t.call('export:preview', { projectId: project.id, options: { chapterIds: [c2.chapter.id], cover: false } });
   assert.strictEqual(one.chapters.length, 1);
-  assert.ok(!one.body.includes('class="gx-cover"'));
+  assert.ok(!one.body.includes('class="gx-flow gx-cover"'));
 });
 
 let pw = null; try { pw = require('playwright'); } catch (_) { /* opcional */ }
