@@ -6,6 +6,7 @@
 //   project.json          -> datos del proyecto (nombre, autor, capítulos, formato de página…)
 //   bible.json            -> biblia (tipos y perfiles; las imágenes van dentro como data URI)
 //   maps/<id>.json        -> un archivo por mapa de ideas
+//   extra/<parte>.json    -> partes opcionales, como los recortes (si existen)
 //   chapters/<id>.docx    -> un .docx por capítulo (se puede abrir con Word si se renombra a .zip)
 //
 // No contiene rutas ni datos del sistema operativo, así que el mismo archivo sirve en cualquier equipo.
@@ -25,8 +26,11 @@ const MAX_ENTRIES = 400;                    // capítulos + mapas + archivos fij
 
 const RE_FIXED = /^(manifest|project|bible)\.json$/;
 const RE_MAP = /^maps\/[a-f0-9]{16}\.json$/;
+// Partes opcionales del proyecto; cada una es un JSON independiente.
+const EXTRA_PARTS = ['clips'];
+const RE_EXTRA = new RegExp(`^extra/(${EXTRA_PARTS.join('|')})\\.json$`);
 const RE_CHAPTER = /^chapters\/[a-f0-9]{16}\.docx$/;
-const wanted = (name) => RE_FIXED.test(name) || RE_MAP.test(name) || RE_CHAPTER.test(name);
+const wanted = (name) => RE_FIXED.test(name) || RE_MAP.test(name) || RE_EXTRA.test(name) || RE_CHAPTER.test(name);
 
 function readIf(file) { try { return fs.readFileSync(file); } catch (_) { return null; } }
 
@@ -49,6 +53,10 @@ function pack(dir, project, appVersion) {
       const b = readIf(path.join(mdir, f));
       if (b) entries.push({ name: 'maps/' + f, data: b });
     }
+  }
+  for (const part of EXTRA_PARTS) {
+    const b = readIf(path.join(dir, 'extra', part + '.json'));
+    if (b) entries.push({ name: `extra/${part}.json`, data: b });
   }
   for (const c of project.chapters) {
     const b = readIf(path.join(dir, 'chapters', c.id + '.docx'));
@@ -83,16 +91,18 @@ function unpack(buf) {
   if (!project || typeof project !== 'object' || !Array.isArray(project.chapters)) throw new AppError('FILE_BROKEN', 'Los datos del proyecto no son válidos.');
   const warnings = [];
   const bible = files.has('bible.json') ? parseJson(files.get('bible.json'), 'la biblia') : null;
-  const maps = new Map(), chapters = new Map();
+  const maps = new Map(), chapters = new Map(), extra = new Map();
   for (const [name, data] of files) {
     if (RE_MAP.test(name)) {
       try { const m = JSON.parse(data.toString('utf8').replace(/^\uFEFF/, '')); if (m && typeof m === 'object') maps.set(name.slice(5, -5), data); else throw new Error('x'); }
       catch (_) { warnings.push('Un mapa de ideas estaba dañado y se omitió.'); }
+    } else if (RE_EXTRA.test(name)) {
+      try { JSON.parse(data.toString('utf8')); extra.set(name.slice(6, -5), data); } catch (_) { warnings.push('Una parte opcional del proyecto estaba dañada y se omitió.'); }
     } else if (RE_CHAPTER.test(name)) chapters.set(name.slice(9, -5), data);
   }
   const missing = project.chapters.filter((c) => c && S.isId(c.id) && !chapters.has(c.id)).length;
   if (missing) warnings.push(missing === 1 ? 'Falta el archivo de 1 capítulo; se creará vacío.' : `Faltan los archivos de ${missing} capítulos; se crearán vacíos.`);
-  return { manifest, project, bible, maps, chapters, warnings };
+  return { manifest, project, bible, maps, extra, chapters, warnings };
 }
 
-module.exports = { pack, unpack, FORMAT, FORMAT_VERSION, EXT };
+module.exports = { pack, unpack, EXTRA_PARTS, FORMAT, FORMAT_VERSION, EXT };

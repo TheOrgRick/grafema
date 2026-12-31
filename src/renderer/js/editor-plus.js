@@ -699,7 +699,7 @@
       return footnoteRefs().length + [...comments.values()].filter((c) => !c.resolved).length + changes().length;
     }
     function tabsEl() {
-      const tabs = [['chapters', 'Capítulos'], ['outline', 'Esquema'], ['review', 'Revisión']];
+      const tabs = [['chapters', 'Capítulos'], ['outline', 'Esquema'], ['review', 'Revisión'], ['clips', 'Recortes']];
       const n = badgeCount();
       return h('div', { class: 'side-tabs', role: 'tablist', 'aria-label': 'Panel lateral' }, tabs.map(([id, label]) => h('button', {
         class: 'side-tab' + (sideTab === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(sideTab === id), id: 'tab-' + id,
@@ -801,7 +801,7 @@
           h('section', { class: 'rv-sec', 'aria-label': 'Control de cambios' }, h('h3', { class: 'rv-h' }, 'Control de cambios', h('span', { class: 'rv-c' }, String(chg.length)), h('span', { class: 'grow' }), trackSw.el),
             chg.length ? h('div', { class: 'row', style: { gap: '6px' } }, h('button', { class: 'btn sm', type: 'button', onclick: () => resolveAll(true) }, 'Aceptar todos'), h('button', { class: 'btn sm', type: 'button', onclick: () => resolveAll(false) }, 'Rechazar todos')) : null, chList)));
     }
-    function renderPanel(host) { if (sideTab === 'outline') renderOutline(host); else renderReview(host); }
+    function renderPanel(host) { if (sideTab === 'clips') ctx.renderClips(host); else if (sideTab === 'outline') renderOutline(host); else renderReview(host); }
 
     // Refresca lo que depende del contenido (con pausa para no entorpecer la escritura).
     function doRefresh(force) {
@@ -809,7 +809,7 @@
       paintResolved();
       layoutMargin();
       const s = side();
-      if (s && sideTab !== 'chapters' && !s.hidden) {
+      if (s && sideTab !== 'chapters' && sideTab !== 'clips' && !s.hidden) {
         const a = document.activeElement;
         if (force || !(a && s.contains(a) && /^(TEXTAREA|INPUT)$/.test(a.tagName))) ctx.renderSide();
       } else if (s) { const b = G.$('.side-tabs', s); if (b) b.replaceWith(tabsEl()); }
