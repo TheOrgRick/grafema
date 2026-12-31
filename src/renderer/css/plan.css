@@ -1,0 +1,22 @@
+/* ========== Escenas ========== */
+.sc-head { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 12px; padding: 12px 20px; border-bottom: 1px solid var(--line); } .sc-head .select { width: auto; max-width: 190px; }
+.sc { display: flex; flex-direction: column; height: 100%; min-height: 0; }
+.sc-board { flex: 1; min-height: 0; display: flex; align-items: flex-start; gap: 12px; padding: 16px 20px; overflow: auto; }
+.sc-col { flex: 0 0 272px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--line); border-radius: 12px; } .sc-over { background: var(--active); }
+.sc-chead { display: flex; align-items: center; gap: 8px; padding: 2px 4px 4px; } .sc-ctitle { flex: 1; min-width: 0; padding: 0; background: none; border: 0; color: var(--text); font: inherit; font-weight: 600; text-align: left; } button.sc-ctitle { cursor: pointer; } button.sc-ctitle:hover { text-decoration: underline; }
+.sc-list { display: flex; flex-direction: column; gap: 8px; }
+.sc-card { display: flex; flex-direction: column; gap: 6px; width: 100%; padding: 10px 12px; text-align: left; font: inherit; font-size: 13px; color: var(--text); background: var(--surface); border: 1px solid var(--line); border-radius: var(--r); cursor: grab; } .sc-card:hover { border-color: var(--btn-line); }
+.sc-title { font-weight: 600; font-size: 14px; line-height: 19px; overflow-wrap: anywhere; } .sc-sum { color: var(--text-2); line-height: 18px; overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; white-space: pre-line; }
+.sc-facts, .sc-tags { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 12px; color: var(--text-2); } .sc-facts > span, .sc-tags > span { display: inline-flex; align-items: center; gap: 5px; } .sc-state { margin-left: auto; } .sc-state.done { color: var(--ok); }
+.sc-add { align-self: flex-start; }
+/* ========== Metas ========== */
+.gl { height: 100%; } .gl-in { max-width: 860px; margin: 0 auto; padding: 32px 28px 56px; display: flex; flex-direction: column; gap: 32px; } .gl-head { display: flex; align-items: center; }
+.gl-now { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 16px; } .gl-card { display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border: 1px solid var(--line); border-radius: 12px; }
+.gl-big { font-size: 32px; line-height: 38px; font-weight: 600; font-variant-numeric: tabular-nums; } .gl-big span { font-size: 15px; font-weight: 400; }
+.gl-bar { height: 6px; border-radius: 3px; background: var(--surface-3); overflow: hidden; } .gl-bar span { display: block; height: 100%; border-radius: 3px; background: var(--accent); }
+.gl-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 16px 20px; } .gl-rest { display: flex; gap: 4px; }
+.gl-wd { width: 28px; height: 36px; padding: 0; border: 1px solid var(--line); border-radius: var(--r); background: none; color: var(--text-2); font: inherit; font-size: 13px; cursor: pointer; } .gl-wd[aria-pressed="true"] { background: var(--active); color: var(--text); font-weight: 600; border-color: var(--btn-line); }
+.gl-hist { display: flex; flex-direction: column; gap: 16px; } .gl-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 16px; margin: 0; } .gl-facts dd { margin: 2px 0 0; }
+.gl-cal { display: grid; grid-auto-flow: column; grid-template-rows: repeat(7, 12px); grid-auto-columns: minmax(8px, 1fr); gap: 4px; } .gl-day { border-radius: 3px; background: var(--surface-3); } .gl-day.l1 { background: color-mix(in srgb, var(--accent) 30%, var(--surface-3)); } .gl-day.l2 { background: color-mix(in srgb, var(--accent) 55%, var(--surface-3)); } .gl-day.l3 { background: color-mix(in srgb, var(--accent) 78%, var(--surface-3)); } .gl-day.l4 { background: var(--accent); }
+.gl-status { position: relative; padding: 2px 8px; border: 0; border-radius: 6px; background: linear-gradient(90deg, var(--active) var(--p, 0%), transparent 0); color: inherit; font: inherit; cursor: pointer; white-space: nowrap; } .gl-status:hover { color: var(--text); } .gl-status.done { color: var(--ok); }
+.gl-status.party { animation: gl-party .7s var(--ease-out); } @keyframes gl-party { 30% { transform: translateY(-3px) scale(1.12); } } [data-anim="off"] .gl-status.party { animation: none; }

@@ -33,6 +33,7 @@
       statusSave.textContent = s === 'saving' ? 'Guardando…' : s === 'dirty' ? 'Cambios sin guardar' : s === 'error' ? 'Error al guardar: ' + G.errMsg(err) + ' (reintentando)' : 'Guardado';
     }
     setSaveState('saved');
+    const goal = G.goalStatus(pid);
     const saver = G.saver(async () => {
       if (!ed || !curId) return;
       const id = curId;
@@ -40,6 +41,7 @@
       const r = await G.call('chapter:write', { projectId: pid, chapterId: id, model });
       const ch = P().chapters.find((c) => c.id === id);
       if (ch) ch.words = r.words;
+      goal.saved(r.today);
       if (plus.sideTab() === 'chapters') renderSide();
     }, 1500, setSaveState);
 
@@ -104,7 +106,7 @@
     const stCounts = h('span', { class: 'st-counts' }), stSpell = h('span', { class: 'st-spell dim' });
     const stPage = h('span', { class: 'st-page' });
     const zoomLbl = h('button', { class: 'btn sm ghost', type: 'button', title: 'Restablecer zoom', onclick: () => setZoom(100, true) }, '100%');
-    const statusbar = h('div', { class: 'ed-status' }, stPage, stCounts, h('div', { class: 'grow' }), stSpell, statusSave,
+    const statusbar = h('div', { class: 'ed-status' }, stPage, stCounts, goal.el, h('div', { class: 'grow' }), stSpell, statusSave,
       h('div', { class: 'row', style: { gap: '2px' } }, h('button', { class: 'ibtn sm', type: 'button', 'aria-label': 'Alejar', onclick: () => setZoom(zoom - 10, true) }, G.icon('minus', 14)), zoomLbl,
         h('button', { class: 'ibtn sm', type: 'button', 'aria-label': 'Acercar', onclick: () => setZoom(zoom + 10, true) }, G.icon('plus', 14))));
     const side = h('aside', { class: 'ed-side', 'aria-label': 'Panel lateral' });

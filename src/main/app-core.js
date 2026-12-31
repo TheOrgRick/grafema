@@ -11,6 +11,7 @@ const Exporter = require('./exporter');
 const Templates = require('../shared/templates');
 const ProjectFile = require('./projectfile');
 const Typography = require('../shared/typography');
+const Goals = require('../shared/goals');
 const { mergeBibles, newest, repeated } = require('./saga');
 const { createHistory } = require('./history');
 
@@ -207,6 +208,18 @@ function createCore(opts) {
     if (!ProjectFile.EXTRA_PARTS.includes(part)) throw new AppError('BAD_ID', 'Sección no válida.');
     return path.join(projDir(pid), 'extra', part + '.json');
   };
+
+  // Suma lo escrito al día de hoy. Solo cuenta lo que pasa por el editor, no lo importado ni lo restaurado.
+  function addProgress(pid, delta) {
+    const file = extraFile(pid, 'progress'), k = Goals.key(new Date());
+    try {
+      const v = S.readJson(file, null).value, days = v && v.days && typeof v.days === 'object' ? v.days : {};
+      if (!delta) return days[k] || 0;
+      days[k] = (days[k] || 0) + delta;
+      S.ensureDir(path.dirname(file)); S.writeAtomic(file, JSON.stringify({ days }), { backup: true });
+      return days[k];
+    } catch (e) { if (opts.log) opts.log('progress', e); return 0; } // el texto ya está guardado; el conteo no debe dar error
+  }
 
   const safeFileName = (n, fallback) => (String(n || '').replace(/[\\/:*?"<>|\u0000-\u001F]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100) || fallback);
 
@@ -535,10 +548,11 @@ function createCore(opts) {
       const model = DocModel.sanitizeModel(d.model);
       try { history.beforeWrite(p.id, ch.id, chapterFile(p.id, ch.id), ch.words, DocModel.countWords(model)); } catch (e) { if (opts.log) opts.log('history', e); } // guardar el texto va primero
       writeChapterDocx(p, ch.id, model, ch.title);
+      const before = ch.words || 0;
       ch.words = DocModel.countWords(model);
       ch.updated = nowIso();
       writeProject(p);
-      return { words: ch.words, totalWords: totalWords(p), updated: ch.updated };
+      return { words: ch.words, totalWords: totalWords(p), updated: ch.updated, today: addProgress(p.id, ch.words - before) };
     },
     'chapter:rename': async (d) => {
       const p = readProject(d && d.projectId);
