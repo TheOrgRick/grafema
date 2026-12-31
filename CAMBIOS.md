@@ -10,7 +10,7 @@
 # Grafema 1.2 — archivo de proyecto `.grafema`
 
 - Nuevo formato **`.grafema`**: un ZIP con `manifest.json`, `project.json`, `bible.json`, `maps/*.json` y `chapters/*.docx`. Contiene el proyecto completo y no guarda rutas del sistema (portable entre Windows y Android).
-- **Exportar** (menú del proyecto en Inicio) e **Importar** (botón en Inicio). Importar siempre crea un proyecto nuevo; si ya existe el mismo, se llama «… (importado)».
+- **Guardar copia** (en Inicio y en Exportar) confirma qué lleva el archivo, dónde quedó y si falta algo. **Abrir archivo .grafema** (botón, doble clic o arrastrar a la ventana): si el proyecto ya está en el equipo compara las dos versiones y pregunta, en vez de duplicarlo. Nunca pisa un proyecto existente.
 - **Asociación de archivos** en Windows: doble clic en un `.grafema` lo importa y lo abre (con Grafema ya abierto o cerrado).
 - Canales `project:exportData` / `project:importData` (base64, sin diálogos) para la versión de Android.
 - Protecciones: lista blanca de nombres dentro del archivo (sin rutas fuera del proyecto), límites contra «zip bombs», importación atómica (si falla, no queda nada a medias) y avisos si falta algún capítulo.

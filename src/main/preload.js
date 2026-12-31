@@ -1,12 +1,12 @@
 'use strict';
 // Puente seguro: la interfaz solo puede invocar los canales de esta lista.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
 const INVOKE = [
   'app:info', 'app:flushed', 'config:get', 'config:set', 'fonts:list', 'shell:openData', 'shell:showExport',
   'author:set',
   'project:list', 'project:create', 'project:load', 'project:update', 'project:delete',
-  'project:exportFile', 'project:importFile', 'project:exportData', 'project:importData',
+  'project:exportFile', 'project:importFile', 'project:importCopy', 'project:exportData', 'project:importData',
   'chapter:create', 'chapter:read', 'chapter:write', 'chapter:rename', 'chapter:delete', 'chapter:reorder', 'chapter:importDocx', 'chapter:exportDocx',
   'bible:read', 'bible:write', 'map:read', 'map:write', 'maps:list', 'maps:create', 'maps:rename', 'maps:duplicate', 'maps:delete',
   'history:list', 'history:read', 'history:save', 'history:restore',
@@ -19,6 +19,7 @@ const EVENTS = ['app:request-flush', 'spell:status', 'project:opened-file', 'bac
 
 contextBridge.exposeInMainWorld('grafema', {
   platform: process.platform,
+  pathFor: (file) => webUtils.getPathForFile(file), // ruta de un archivo arrastrado a la ventana
   invoke: (channel, payload) => (INVOKE.includes(channel)
     ? ipcRenderer.invoke(channel, payload)
     : Promise.resolve({ ok: false, code: 'FORBIDDEN', message: 'Operación no permitida.' })),

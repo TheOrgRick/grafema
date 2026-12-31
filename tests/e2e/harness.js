@@ -29,7 +29,7 @@ async function launch(o) {
   await page.exposeFunction('__flushed', () => { state.flushed++; });
   await page.addInitScript(() => {
     window.__ev = {};
-    window.grafema = { platform: 'win32', invoke: (c, p) => (c === 'app:flushed' ? window.__flushed() : window.__invoke(c, p)), on: (e, cb) => { (window.__ev[e] = window.__ev[e] || []).push(cb); return () => {}; } };
+    window.grafema = { platform: 'win32', pathFor: (f) => (window.__paths || {})[f.name] || '', invoke: (c, p) => (c === 'app:flushed' ? window.__flushed() : window.__invoke(c, p)), on: (e, cb) => { (window.__ev[e] = window.__ev[e] || []).push(cb); return () => {}; } };
   });
   const url = (extra) => `${INDEX}?w=${o.width || 1280}&h=${o.height || 800}${extra || ''}`;
   await page.goto(url());

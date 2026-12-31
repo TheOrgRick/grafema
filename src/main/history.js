@@ -129,7 +129,7 @@ function createHistory({ projectsDir, trashDir }) {
   function newestChange(pid) {
     const dir = projDir(pid);
     const files = [path.join(dir, 'project.json'), path.join(dir, 'bible.json')];
-    for (const sub of ['chapters', 'maps']) for (const f of readDir(path.join(dir, sub))) files.push(path.join(dir, sub, f));
+    for (const sub of ['chapters', 'maps', 'extra']) for (const f of readDir(path.join(dir, sub))) files.push(path.join(dir, sub, f));
     return files.reduce((n, f) => { try { return Math.max(n, fs.statSync(f).mtimeMs); } catch (_) { return n; } }, 0);
   }
   // projects: [{ id, fileName, pack() }]. Un archivo por proyecto y día; solo se escribe si algo cambió desde el último.
