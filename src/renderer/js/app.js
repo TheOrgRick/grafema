@@ -9,6 +9,7 @@
     { id: 'editor', label: 'Manuscrito', icon: 'doc', project: true },
     { id: 'bible', label: 'Biblia del proyecto', icon: 'book', project: true },
     { id: 'map', label: 'Mapa de ideas', icon: 'network', project: true },
+    { id: 'history', label: 'Historial', icon: 'clock', project: true },
     { id: 'export', label: 'Exportar', icon: 'export', project: true },
   ];
   let shell = null, navToken = 0, follow = true;
@@ -172,6 +173,7 @@
       G.applyTheme();
       if (window.matchMedia) window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (G.state.config.theme === 'system') G.applyTheme(); });
       window.grafema.on('app:request-flush', async () => { try { await G.flushAll(); } finally { try { await window.grafema.invoke('app:flushed'); } catch (_) { /* noop */ } } });
+      window.grafema.on('backup:error', (msg) => G.toast('Respaldo automático: ' + msg, { kind: 'err', action: { label: 'Ajustes', fn: () => G.go('settings') } }));
       window.grafema.on('spell:status', (d) => { G.state.spell = d; document.dispatchEvent(new CustomEvent('g:spell')); });
       if (G.state.config.author) await enterApp(); else await showWelcome();
       // Proyecto .grafema abierto con doble clic: se importó al arrancar o llega con la aplicación ya abierta.
